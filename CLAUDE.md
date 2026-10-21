@@ -42,7 +42,8 @@ npm run typecheck            # next typegen && tsc --noEmit
 
 npm test                     # testes unitários/componente (vitest.config.mts)
 npm run test:watch            # idem, em watch mode
-npm run test:integration       # sobe Postgres via Docker (docker-compose.test.yml), roda migrations e testes de integração reais
+docker compose -f docker-compose.test.yml up -d   # sobe o Postgres de teste (porta 5435); o script abaixo não faz isso
+npm run test:integration       # aplica migrations no banco de teste (.env.test) e roda os testes de integração reais
 ```
 
 ## Variáveis de ambiente
