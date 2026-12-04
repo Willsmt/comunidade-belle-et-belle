@@ -3,13 +3,25 @@ import { prisma } from "@/lib/prisma";
 import { gerarUrlAssinada as gerarUrlAssinadaItem } from "@/lib/storage/comprovantes-item-desafio";
 import { gerarUrlAssinada as gerarUrlAssinadaSurpresa } from "@/lib/storage/comprovantes-surpresa";
 
+// Só entra na fila quem já aceitou o termo: a gestão não vê dados de quem
+// ainda não consentiu.
 export async function listarPendentes() {
   await requererAcessoPainelOuRedirecionar();
 
   return prisma.user.findMany({
-    where: { status: "PENDENTE" },
+    where: { status: "PENDENTE", consentimento: { isNot: null } },
     orderBy: { criadoEm: "asc" },
     select: { id: true, name: true, email: true, image: true, criadoEm: true },
+  });
+}
+
+// Cadastros pendentes que ainda não aceitaram o termo: só a contagem, nunca
+// nome, email ou foto.
+export async function contarCadastrosSemTermo() {
+  await requererAcessoPainelOuRedirecionar();
+
+  return prisma.user.count({
+    where: { status: "PENDENTE", consentimento: { is: null } },
   });
 }
 

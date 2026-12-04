@@ -1,4 +1,8 @@
-import { listarPendentes, listarComprovacoesPendentes } from "./queries";
+import {
+  contarCadastrosSemTermo,
+  listarPendentes,
+  listarComprovacoesPendentes,
+} from "./queries";
 import { rejeitarConta, rejeitarMarcacaoItem } from "./actions";
 import { rejeitarParticipacao } from "../desafios/[desafioId]/actions";
 import { BotaoAprovarParticipacao } from "../desafios/[desafioId]/botao-aprovar-participacao";
@@ -11,12 +15,31 @@ import { Badge } from "@/components/ui/badge";
 import { ImagemSensivel } from "@/components/imagem-sensivel";
 import { requererAcessoPainelOuRedirecionar } from "@/lib/auth/requerer-acesso-painel";
 
+// Só a contagem: quem ainda não aceitou o termo não tem nome, email nem foto
+// expostos à gestão, e não pode ser aprovado.
+function AvisoCadastrosSemTermo({ total }: { total: number }) {
+  if (total === 0) {
+    return null;
+  }
+  return (
+    <section aria-label="Cadastros sem termo aceito" className="mt-6">
+      <p className="text-sm text-muted-foreground">
+        {total === 1
+          ? "1 cadastro ainda não aceitou o termo."
+          : `${total} cadastros ainda não aceitaram o termo.`}{" "}
+        Eles entram na fila assim que aceitarem.
+      </p>
+    </section>
+  );
+}
+
 export default async function AprovacoesPage() {
   await requererAcessoPainelOuRedirecionar();
 
-  const [pendentes, { itens, participacoesSurpresa }] = await Promise.all([
+  const [pendentes, { itens, participacoesSurpresa }, cadastrosSemTermo] = await Promise.all([
     listarPendentes(),
     listarComprovacoesPendentes(),
+    contarCadastrosSemTermo(),
   ]);
 
   const semNadaPendente =
@@ -29,6 +52,7 @@ export default async function AprovacoesPage() {
         <p className="mt-6 text-sm text-muted-foreground">
           Nenhum pedido pendente no momento.
         </p>
+        <AvisoCadastrosSemTermo total={cadastrosSemTermo} />
       </main>
     );
   }
@@ -63,6 +87,8 @@ export default async function AprovacoesPage() {
           </ul>
         </>
       )}
+
+      <AvisoCadastrosSemTermo total={cadastrosSemTermo} />
 
       {itens.length > 0 && (
         <>

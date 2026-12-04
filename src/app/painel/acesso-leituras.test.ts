@@ -56,6 +56,7 @@ import * as vinculos from "./vinculos/queries";
 const LEITURAS: [string, () => Promise<unknown>][] = [
   ["aprovacoes.listarPendentes", () => aprovacoes.listarPendentes()],
   ["aprovacoes.listarComprovacoesPendentes", () => aprovacoes.listarComprovacoesPendentes()],
+  ["aprovacoes.contarCadastrosSemTermo", () => aprovacoes.contarCadastrosSemTermo()],
   ["desafios.listarDesafios", () => desafios.listarDesafios()],
   ["desafios/[id].obterDesafioComCategorias", () => detalheDesafio.obterDesafioComCategorias("d1")],
   ["emblemas.listarEmblemas", () => emblemas.listarEmblemas()],

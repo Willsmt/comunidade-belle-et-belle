@@ -4,14 +4,19 @@ vi.mock("@/lib/auth/requerer-acesso-painel", () => ({
 }));
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import AprovacoesPage from "./page";
-import { listarPendentes, listarComprovacoesPendentes } from "./queries";
+import {
+  contarCadastrosSemTermo,
+  listarPendentes,
+  listarComprovacoesPendentes,
+} from "./queries";
 import { aprovarConta, rejeitarConta, aprovarMarcacaoItem, rejeitarMarcacaoItem } from "./actions";
 import { aprovarParticipacao, rejeitarParticipacao } from "../desafios/[desafioId]/actions";
 import { confirmarDialogo } from "@/test-utils/dialogo-confirmacao";
 
 vi.mock("./queries", () => ({
+  contarCadastrosSemTermo: vi.fn(),
   listarPendentes: vi.fn(),
   listarComprovacoesPendentes: vi.fn(),
 }));
@@ -33,6 +38,7 @@ const SEM_PENDENCIAS = { itens: [], participacoesSurpresa: [] };
 describe("AprovacoesPage", () => {
   beforeEach(() => {
     vi.mocked(listarPendentes).mockReset();
+    vi.mocked(contarCadastrosSemTermo).mockReset().mockResolvedValue(0);
     vi.mocked(listarComprovacoesPendentes).mockReset();
     vi.mocked(listarComprovacoesPendentes).mockResolvedValue(SEM_PENDENCIAS as never);
     vi.mocked(aprovarConta).mockReset();
@@ -201,5 +207,42 @@ describe("AprovacoesPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /^aprovar$/i }));
 
     await waitFor(() => expect(aprovarParticipacao).toHaveBeenCalledWith("p1"));
+  });
+
+  it("mostra só a contagem de cadastros sem termo aceito, sem dados pessoais nem botão de aprovar", async () => {
+    vi.mocked(listarPendentes).mockResolvedValue([]);
+    vi.mocked(contarCadastrosSemTermo).mockResolvedValue(2);
+
+    render(await AprovacoesPage());
+
+    const secao = screen.getByRole("region", { name: /cadastros sem termo aceito/i });
+    expect(secao).toHaveTextContent("2 cadastros ainda não aceitaram o termo.");
+    expect(within(secao).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(secao).queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByText(/nenhum pedido pendente/i)).toBeInTheDocument();
+  });
+
+  it("usa o singular com 1 cadastro e mostra a contagem junto da fila de contas", async () => {
+    vi.mocked(listarPendentes).mockResolvedValue([
+      { id: "user-1", name: "Fulana", email: "fulana@x.com" } as never,
+    ]);
+    vi.mocked(contarCadastrosSemTermo).mockResolvedValue(1);
+
+    render(await AprovacoesPage());
+
+    expect(screen.getByText("Fulana")).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: /cadastros sem termo aceito/i }),
+    ).toHaveTextContent("1 cadastro ainda não aceitou o termo.");
+  });
+
+  it("não mostra a seção quando todo cadastro pendente já aceitou o termo", async () => {
+    vi.mocked(listarPendentes).mockResolvedValue([]);
+
+    render(await AprovacoesPage());
+
+    expect(
+      screen.queryByRole("region", { name: /cadastros sem termo aceito/i }),
+    ).not.toBeInTheDocument();
   });
 });

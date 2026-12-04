@@ -2,12 +2,12 @@
 
 ## Visão geral (não técnica)
 
-É o "departamento de recursos humanos e portaria" do app. Cuida de três coisas: como alguém entra (login com a conta Google, sem senha própria), o que acontece entre o cadastro e o acesso liberado (uma aprovação manual da gestora, como um clube que confirma cada sócio novo antes de liberar a catraca), e quem pode fazer o quê depois de dentro (o papel de cada pessoa: cliente, parceria profissional, gestora ou admin). Também cuida do termo de consentimento (LGPD) que toda pessoa ativa precisa aceitar uma vez antes de usar o resto do app.
+É o "departamento de recursos humanos e portaria" do app. Cuida de três coisas: como alguém entra (login com a conta Google, sem senha própria), o que acontece entre o cadastro e o acesso liberado (primeiro a pessoa aceita o termo de consentimento da LGPD, depois passa por uma aprovação manual da gestora, como um clube que confirma cada sócio novo antes de liberar a catraca), e quem pode fazer o quê depois de dentro (o papel de cada pessoa: cliente, parceria profissional, gestora ou admin). A gestora só vê nome, e-mail e foto de quem já aceitou o termo; de quem ainda não aceitou, vê apenas quantas pessoas são.
 
 ## Responsabilidades
 
 - Autenticar via Google e manter a sessão.
-- Levar a pessoa recém-cadastrada por um funil: login → aguardar aprovação → aceitar termo → acesso liberado.
+- Levar a pessoa recém-cadastrada por um funil: login → aceitar termo → aguardar aprovação → acesso liberado.
 - Guardar e checar o papel (`Papel`) de cada conta, em qualquer combinação.
 - Permitir à gestora aprovar/rejeitar contas novas, suspender/reativar, promover a Parceria/Gestora, e excluir contas (com limpeza de arquivos).
 - Impedir que a comunidade fique sem nenhuma conta `ADMIN`/`GESTORA` ativa.
@@ -30,9 +30,9 @@
 | `src/lib/auth/actions.ts` | Server Action `sair()` (logout) |
 | `src/app/login/page.tsx`, `actions.ts` | Tela de login e a action `entrarComGoogle()` |
 | `src/app/bem-vinda/page.tsx`, `actions.ts` | Tela do termo de consentimento e a action `aceitarTermo()` |
-| `src/app/aguardando-aprovacao/page.tsx` | Tela de espera, faz polling de sessão a cada 12s até o status mudar |
+| `src/app/aguardando-aprovacao/page.tsx` | Tela "cadastro recebido, em análise" (só para quem já aceitou o termo), faz polling de sessão a cada 12s até o status mudar |
 | `src/app/conta-suspensa/page.tsx` | Tela informativa para conta suspensa |
-| `src/app/painel/aprovacoes/*` | Fila de aprovação de contas (e também de comprovações de desafio — ver `desafios.md`) |
+| `src/app/painel/aprovacoes/*` | Fila de aprovação de contas que já aceitaram o termo, mais a contagem das que ainda não aceitaram (e também de comprovações de desafio — ver `desafios.md`) |
 | `src/app/painel/membros/page.tsx`, `actions.ts`, `queries.ts` | Lista de membros e gestão de status/papéis (suspender, reativar, deletar, promover/revogar Parceria e Gestora) |
 
 ## Models envolvidos
@@ -45,8 +45,8 @@
 | --- | --- | --- | --- |
 | `entrarComGoogle()` (`login/actions.ts`) | Inicia o fluxo OAuth do Google | Nenhum (é o próprio login) | — |
 | `sair()` (`lib/auth/actions.ts`) | Logout (`signOut`) | Nenhum — funciona para conta em qualquer status (usado em `/aguardando-aprovacao` e `/conta-suspensa`) | `Session` (removida) |
-| `aceitarTermo()` (`bem-vinda/actions.ts`) | Cria/atualiza `Consentimento` com a versão atual do termo | `auth()` direto + checagem de `session.user.id` (`AppError("Sessão inválida")`). **Não** usa `requererSessao`, de propósito: o funil de entrada não pode depender do gate que exige `ATIVO` | `Consentimento` |
-| `GET /painel/aprovacoes`, `GET /painel/membros` (leitura) | Fila de contas pendentes e lista de membros | `requererAcessoPainelOuRedirecionar` no `page.tsx` e em cada função de `queries.ts` | `User`, `UsuarioPapel` |
+| `aceitarTermo()` (`bem-vinda/actions.ts`) | Cria/atualiza `Consentimento` com a versão atual do termo. No **primeiro** aceite de conta ainda `PENDENTE`, agenda (`agendarNotificacao`) o aviso `CONTA_AGUARDANDO_APROVACAO` para a gestão; re-aceite (versão nova do termo) e conta que já não está pendente não avisam | `auth()` direto + checagem de `session.user.id` (`AppError("Sessão inválida")`). **Não** usa `requererSessao`, de propósito: o funil de entrada não pode depender do gate que exige `ATIVO` | `Consentimento` |
+| `GET /painel/aprovacoes`, `GET /painel/membros` (leitura) | Fila de contas pendentes (`listarPendentes`: `PENDENTE` **com** `Consentimento`), contagem de cadastros sem termo (`contarCadastrosSemTermo`: só o número, sem nome/e-mail/foto, sem botão de aprovar) e lista de membros | `requererAcessoPainelOuRedirecionar` no `page.tsx` e em cada função de `queries.ts` | `User`, `UsuarioPapel`, `Consentimento` |
 | `/painel/aprovacoes` → `aprovarConta(userId)` | `status: "ATIVO"` + garante papel `CLIENTE` (transação) | `requererAcessoPainel` | `User`, `UsuarioPapel` |
 | `/painel/aprovacoes` → `rejeitarConta(userId)` | Deleta o `User` pendente | `requererAcessoPainel` | `User` |
 | `/painel/membros` → `suspenderMembro(userId)` | `status: "SUSPENSO"` | `requererAcessoPainel` + não pode ser a própria conta + não pode zerar admins/gestoras ativos | `User` |
@@ -68,13 +68,15 @@ sequenceDiagram
     U->>MW: 1ª visita, sem sessão
     MW-->>U: redirect /login
     U->>U: Entra com Google → User criado, status=PENDENTE
-    MW-->>U: redirect /aguardando-aprovacao (status=PENDENTE)
-    U->>U: polling a cada 12s (useSession().update())
-    G->>G: aprovarConta(userId) → status=ATIVO, papel CLIENTE
-    U->>MW: próxima verificação de sessão
-    MW-->>U: status=ATIVO mas sem consentimento → redirect /bem-vinda
+    MW-->>U: PENDENTE sem consentimento → redirect /bem-vinda
+    Note over G: fila mostra só "N cadastros ainda não aceitaram o termo"
     U->>U: aceitarTermo() → Consentimento criado
-    MW-->>U: acesso liberado ao resto do app
+    U-->>G: notificação CONTA_AGUARDANDO_APROVACAO (só no 1º aceite)
+    MW-->>U: PENDENTE com consentimento → redirect /aguardando-aprovacao
+    U->>U: polling a cada 12s (useSession().update())
+    G->>G: conta aparece na fila → aprovarConta(userId) → status=ATIVO, papel CLIENTE
+    U->>MW: próxima verificação de sessão
+    MW-->>U: ATIVO com consentimento → acesso liberado ao resto do app
 ```
 
 ### Gates no servidor: conta ativa + papel
@@ -125,4 +127,5 @@ Quando uma usuária aparece na tela de outra (ranking de desafios, parcerias e p
 - **Rejeitar uma conta pendente é destrutivo e imediato** (`rejeitarConta` faz `prisma.user.delete` direto, sem soft-delete) — não há tela de "lixeira" nem confirmação em duas etapas além do `BotaoComConfirmacao` da UI.
 - **`deletarMembro` segue a ordem "banco primeiro, R2 depois"**: as chaves precisam ser listadas **antes** do `user.delete` (o `onDelete: Cascade` apaga as linhas que as guardam), mas os objetos só são apagados do R2 **depois** que o banco confirmou a exclusão, via `apagarObjetoEmMelhorEsforco` em paralelo. Se o `user.delete` falhar, nenhum arquivo é tocado; se o R2 falhar ao apagar algum objeto, a falha é só logada e a exclusão do membro conclui. Ver [`docs/architecture.md`](../architecture.md#consistência-entre-banco-e-r2-o-banco-é-a-fonte-da-verdade).
 - **A trava de "último admin/gestora"** conta só contas com **status `ATIVO`** — uma conta `SUSPENSO` com papel `ADMIN` não conta como proteção, o que é a intenção, mas vale ter isso em mente ao debugar "por que consegui suspender mesmo achando que era a última".
+- **O funil passou a ser termo → aprovação** (antes era aprovação → termo). Contas que já estavam `PENDENTE` sem termo quando o funil mudou saem da fila e entram só na contagem; na próxima visita elas caem em `/bem-vinda` e, ao aceitar, voltam à fila (e a gestão é avisada). Conta `ATIVO` sem `Consentimento` continua indo para `/bem-vinda` como antes. Teste de ponta a ponta em `src/app/bem-vinda/funil-entrada.integration.test.ts`.
 - **Status na sessão vem do banco a cada request** (`enrichSession`), então suspender uma conta faz os gates do servidor negarem a próxima leitura/escrita dela, sem esperar o middleware redirecionar. Em testes de integração que chamam actions/queries diretamente, o mock de sessão precisa incluir `status: "ATIVO"` — sem isso os gates negam o acesso.

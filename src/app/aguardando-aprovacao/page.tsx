@@ -43,13 +43,16 @@ export default function AguardandoAprovacaoPage() {
       />
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <h1 className="font-heading text-xl text-foreground">Quase lá!</h1>
+          <h1 className="font-heading text-xl text-foreground">Cadastro recebido!</h1>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <p className="text-sm text-muted-foreground">
-            Sua entrada na comunidade está aguardando aprovação da Patrícia.
-            Assim que ela liberar, você já cai direto por aqui — não precisa
-            fazer nada.
+            Recebemos seu cadastro e seu aceite do termo. Agora ele está em
+            análise pela Patrícia.
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Assim que ela aprovar, você entra direto na comunidade por aqui —
+            não precisa fazer nada.
           </p>
           <Button type="button" variant="outline" onClick={() => update()} className="w-full">
             Verificar novamente

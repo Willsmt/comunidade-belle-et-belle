@@ -10,13 +10,31 @@ describe("decideRoute", () => {
     expect(decideRoute(null, "/login")).toEqual({ action: "next" });
   });
 
-  it("PENDENTE vai pra tela de espera", () => {
+  it("PENDENTE sem consentimento vai primeiro pro termo", () => {
     const usuario = { status: "PENDENTE" as const, temConsentimento: false };
-    expect(decideRoute(usuario, "/")).toEqual({ action: "redirect", to: "/aguardando-aprovacao" });
+    expect(decideRoute(usuario, "/")).toEqual({ action: "redirect", to: "/bem-vinda" });
+    expect(decideRoute(usuario, "/aguardando-aprovacao")).toEqual({
+      action: "redirect",
+      to: "/bem-vinda",
+    });
   });
 
-  it("PENDENTE já na tela de espera não redireciona", () => {
+  it("PENDENTE sem consentimento já no termo não redireciona", () => {
     const usuario = { status: "PENDENTE" as const, temConsentimento: false };
+    expect(decideRoute(usuario, "/bem-vinda")).toEqual({ action: "next" });
+  });
+
+  it("PENDENTE com consentimento vai pra tela de espera, inclusive saindo do termo", () => {
+    const usuario = { status: "PENDENTE" as const, temConsentimento: true };
+    expect(decideRoute(usuario, "/")).toEqual({ action: "redirect", to: "/aguardando-aprovacao" });
+    expect(decideRoute(usuario, "/bem-vinda")).toEqual({
+      action: "redirect",
+      to: "/aguardando-aprovacao",
+    });
+  });
+
+  it("PENDENTE com consentimento já na tela de espera não redireciona", () => {
+    const usuario = { status: "PENDENTE" as const, temConsentimento: true };
     expect(decideRoute(usuario, "/aguardando-aprovacao")).toEqual({ action: "next" });
   });
 

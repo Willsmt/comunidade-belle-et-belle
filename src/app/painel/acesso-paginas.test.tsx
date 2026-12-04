@@ -23,6 +23,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 // Leituras que as pages consomem: cada chamada registra no mesmo spy
 vi.mock("./aprovacoes/queries", () => ({
   listarPendentes: async () => (mockLeitura(), []),
+  contarCadastrosSemTermo: async () => (mockLeitura(), 0),
   listarComprovacoesPendentes: async () => (
     mockLeitura(),
     { itens: [], participacoesSurpresa: [] }

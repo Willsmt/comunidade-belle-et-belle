@@ -32,10 +32,13 @@ export function decideRoute(
       : { action: "redirect", to: ROTA_SUSPENSA };
   }
 
+  // Funil de entrada: termo → aprovação → acesso. Conta pendente só entra
+  // na fila da gestão depois de consentir.
   if (usuario.status === "PENDENTE") {
-    return pathname === ROTA_AGUARDANDO
+    const destino = usuario.temConsentimento ? ROTA_AGUARDANDO : ROTA_BOAS_VINDAS;
+    return pathname === destino
       ? { action: "next" }
-      : { action: "redirect", to: ROTA_AGUARDANDO };
+      : { action: "redirect", to: destino };
   }
 
   if (usuario.status === "ATIVO" && !usuario.temConsentimento) {

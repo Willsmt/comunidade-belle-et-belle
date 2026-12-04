@@ -93,15 +93,28 @@ describe("aceitarTermo", () => {
     });
   });
 
-  it("aceitar uma versão nova do termo não avisa a gestão de novo", async () => {
+  it("conta ATIVO aceitando uma versão nova do termo não avisa a gestão", async () => {
     mockAuth.mockResolvedValue({ user: { id: "user-1" } });
     mockUpsert.mockResolvedValue({});
     mockFindUniqueConsentimento.mockResolvedValue({ userId: "user-1" });
+    mockFindUniqueUser.mockResolvedValue({ status: "ATIVO" });
 
     await aceitarTermo();
     await executarTarefasAgendadas();
 
-    expect(mockFindUniqueUser).not.toHaveBeenCalled();
+    expect(mockUpsert).toHaveBeenCalledTimes(1);
+    expect(mockNotificarGestao).not.toHaveBeenCalled();
+  });
+
+  it("conta PENDENTE que já tinha aceitado o termo não avisa a gestão de novo", async () => {
+    mockAuth.mockResolvedValue({ user: { id: "user-1" } });
+    mockUpsert.mockResolvedValue({});
+    mockFindUniqueConsentimento.mockResolvedValue({ userId: "user-1" });
+    mockFindUniqueUser.mockResolvedValue({ status: "PENDENTE" });
+
+    await aceitarTermo();
+    await executarTarefasAgendadas();
+
     expect(mockNotificarGestao).not.toHaveBeenCalled();
   });
 

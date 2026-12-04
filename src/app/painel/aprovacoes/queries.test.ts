@@ -6,12 +6,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   mockFindMany,
+  mockCount,
   mockMarcacaoFindMany,
   mockParticipacaoFindMany,
   mockGerarUrlAssinadaItem,
   mockGerarUrlAssinadaSurpresa,
 } = vi.hoisted(() => ({
   mockFindMany: vi.fn(),
+  mockCount: vi.fn(),
   mockMarcacaoFindMany: vi.fn(),
   mockParticipacaoFindMany: vi.fn(),
   mockGerarUrlAssinadaItem: vi.fn(),
@@ -19,7 +21,7 @@ const {
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    user: { findMany: mockFindMany },
+    user: { findMany: mockFindMany, count: mockCount },
     marcacaoItem: { findMany: mockMarcacaoFindMany },
     participacaoSurpresa: { findMany: mockParticipacaoFindMany },
   },
@@ -31,17 +33,37 @@ vi.mock("@/lib/storage/comprovantes-surpresa", () => ({
   gerarUrlAssinada: mockGerarUrlAssinadaSurpresa,
 }));
 
-import { listarPendentes, listarComprovacoesPendentes } from "./queries";
+import { requererAcessoPainelOuRedirecionar } from "@/lib/auth/requerer-acesso-painel";
+import {
+  contarCadastrosSemTermo,
+  listarPendentes,
+  listarComprovacoesPendentes,
+} from "./queries";
 
 describe("listarPendentes", () => {
-  it("busca usuários PENDENTE ordenados por criadoEm ascendente", async () => {
+  it("busca só usuários PENDENTE que já aceitaram o termo, por criadoEm ascendente", async () => {
     mockFindMany.mockResolvedValue([]);
     await listarPendentes();
 
+    expect(requererAcessoPainelOuRedirecionar).toHaveBeenCalled();
     expect(mockFindMany).toHaveBeenCalledWith({
-      where: { status: "PENDENTE" },
+      where: { status: "PENDENTE", consentimento: { isNot: null } },
       orderBy: { criadoEm: "asc" },
       select: { id: true, name: true, email: true, image: true, criadoEm: true },
+    });
+  });
+});
+
+describe("contarCadastrosSemTermo", () => {
+  it("conta PENDENTE sem consentimento, sem selecionar dado pessoal", async () => {
+    mockCount.mockResolvedValue(3);
+
+    const total = await contarCadastrosSemTermo();
+
+    expect(requererAcessoPainelOuRedirecionar).toHaveBeenCalled();
+    expect(total).toBe(3);
+    expect(mockCount).toHaveBeenCalledWith({
+      where: { status: "PENDENTE", consentimento: { is: null } },
     });
   });
 });

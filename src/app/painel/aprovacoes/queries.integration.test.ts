@@ -42,16 +42,20 @@ afterEach(async () => {
 });
 
 describe("listarPendentes (Postgres real)", () => {
-  it("retorna só usuários PENDENTE, mais antigos primeiro", async () => {
+  it("retorna só usuários PENDENTE que já aceitaram o termo, mais antigos primeiro", async () => {
+    const comTermo = { consentimento: { create: { versaoTermo: "v-teste" } } };
     await prisma.user.create({
-      data: { email: "ativa@example.com", status: "ATIVO", name: "Ativa" },
+      data: { email: "ativa@example.com", status: "ATIVO", name: "Ativa", ...comTermo },
+    });
+    await prisma.user.create({
+      data: { email: "semtermo@example.com", status: "PENDENTE", name: "Sem termo" },
     });
     const primeira = await prisma.user.create({
-      data: { email: "pendente1@example.com", status: "PENDENTE", name: "Primeira" },
+      data: { email: "pendente1@example.com", status: "PENDENTE", name: "Primeira", ...comTermo },
     });
     await new Promise((r) => setTimeout(r, 10));
     const segunda = await prisma.user.create({
-      data: { email: "pendente2@example.com", status: "PENDENTE", name: "Segunda" },
+      data: { email: "pendente2@example.com", status: "PENDENTE", name: "Segunda", ...comTermo },
     });
 
     const resultado = await listarPendentes();

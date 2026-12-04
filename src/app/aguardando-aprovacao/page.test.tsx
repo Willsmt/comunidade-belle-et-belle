@@ -37,11 +37,12 @@ describe("AguardandoAprovacaoPage", () => {
     mockSessao("PENDENTE");
   });
 
-  it("mostra a mensagem de espera", () => {
+  it("diz que o cadastro foi recebido e está em análise", () => {
     render(<AguardandoAprovacaoPage />);
     expect(
-      screen.getByText(/aguardando aprovação da Patrícia/i),
+      screen.getByRole("heading", { name: /cadastro recebido/i }),
     ).toBeInTheDocument();
+    expect(screen.getByText(/em análise pela Patrícia/i)).toBeInTheDocument();
   });
 
   it("botão 'Verificar novamente' chama update()", () => {

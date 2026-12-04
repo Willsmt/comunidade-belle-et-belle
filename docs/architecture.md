@@ -31,8 +31,8 @@ flowchart TD
     Root["/ (layout.tsx raiz)<br/>mostra nav só se ATIVO + consentimento"] --> MW[middleware.ts]
     MW -->|sem sessão| Login[/login]
     MW -->|SUSPENSO| Suspensa[/conta-suspensa]
-    MW -->|PENDENTE| Aguardando[/aguardando-aprovacao]
-    MW -->|ATIVO sem consentimento| BemVinda[/bem-vinda]
+    MW -->|"PENDENTE ou ATIVO, sem consentimento"| BemVinda[/bem-vinda]
+    MW -->|PENDENTE com consentimento| Aguardando[/aguardando-aprovacao]
     MW -->|liberado| Areas
 
     subgraph Areas["Áreas protegidas por layout próprio"]
