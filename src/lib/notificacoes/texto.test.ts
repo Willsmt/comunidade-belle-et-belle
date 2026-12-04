@@ -29,7 +29,13 @@ describe("textoDaNotificacao", () => {
     );
   });
 
-  it.each(["NOVO_DESAFIO", "POST_EM_DESTAQUE", "FOTO_DESAFIO_APROVADA", "FOTO_DESAFIO_REJEITADA"] as const)(
+  it.each([
+    "NOVO_DESAFIO",
+    "POST_EM_DESTAQUE",
+    "FOTO_DESAFIO_APROVADA",
+    "FOTO_DESAFIO_REJEITADA",
+    "DESAFIO_ENCERRADO",
+  ] as const)(
     "%s é aviso sem ator em destaque",
     (tipo) => {
       const resultado = textoDaNotificacao({ tipo, quantidade: 1, ator: ana });

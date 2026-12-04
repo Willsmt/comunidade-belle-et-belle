@@ -72,6 +72,12 @@ export async function encerrarDesafio(desafioId: string) {
   return executarAction(async () => {
     await requererAcessoPainel();
 
+    // Notifica só na transição ativo → encerrado: encerrar de novo é idempotente e silencioso.
+    const estadoAnterior = await prisma.desafio.findUnique({
+      where: { id: desafioId },
+      select: { ativo: true },
+    });
+
     const classificacao = comPosicoes(await calcularPontuacao(desafioId));
 
     await prisma.$transaction([
@@ -92,6 +98,12 @@ export async function encerrarDesafio(desafioId: string) {
 
     await verificarConquistasRankingSemanal(desafioId);
     await verificarConquistaRankingGeral(desafioId);
+
+    if (estadoAnterior?.ativo) {
+      agendarNotificacao(() =>
+        notificarClientesAtivas({ tipo: "DESAFIO_ENCERRADO", link: "/cliente/desafios" }),
+      );
+    }
 
     revalidatePath("/painel/desafios");
   });

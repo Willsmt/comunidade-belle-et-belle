@@ -44,6 +44,8 @@ export function textoDaNotificacao({
       return { ator: nome, texto: "enviou uma comprovação para aprovar" };
     case "PLANO_RECEBIDO":
       return { ator: nome, texto: "te enviou um plano novo" };
+    case "DESAFIO_ENCERRADO":
+      return { ator: null, texto: "O desafio terminou! Confira o resultado final." };
     default: {
       const tipoSemTexto: never = tipo;
       return tipoSemTexto;

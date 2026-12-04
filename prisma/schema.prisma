@@ -538,6 +538,7 @@ enum TipoNotificacao {
   CONTA_AGUARDANDO_APROVACAO
   FOTO_AGUARDANDO_APROVACAO
   PLANO_RECEBIDO
+  DESAFIO_ENCERRADO
 }
 
 // Sem texto de usuário: a frase é montada na leitura a partir de tipo + ator.

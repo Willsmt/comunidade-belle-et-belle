@@ -13,6 +13,7 @@ const {
   mockDeleteMany,
   mockCreateMany,
   mockCalcularPontuacao,
+  mockFindUnique,
 } = vi.hoisted(() => ({
   mockRequererAcessoPainel: vi.fn(),
   mockFindFirst: vi.fn(),
@@ -25,6 +26,7 @@ const {
   mockDeleteMany: vi.fn(),
   mockCreateMany: vi.fn(),
   mockCalcularPontuacao: vi.fn(),
+  mockFindUnique: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/requerer-acesso-painel", () => ({
@@ -68,7 +70,12 @@ beforeEach(() => {
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    desafio: { findFirst: mockFindFirst, create: mockCreate, update: mockUpdate },
+    desafio: {
+      findFirst: mockFindFirst,
+      findUnique: mockFindUnique,
+      create: mockCreate,
+      update: mockUpdate,
+    },
     resultadoDesafio: { deleteMany: mockDeleteMany, createMany: mockCreateMany },
     $transaction: mockTransaction,
   },
@@ -88,6 +95,7 @@ beforeEach(() => {
   mockDeleteMany.mockReset().mockResolvedValue({ count: 0 });
   mockCreateMany.mockReset().mockResolvedValue({ count: 0 });
   mockCalcularPontuacao.mockReset().mockResolvedValue([]);
+  mockFindUnique.mockReset().mockResolvedValue({ ativo: true });
 });
 
 import { criarDesafio, encerrarDesafio, reabrirDesafio } from "./actions";
@@ -447,5 +455,41 @@ describe("reabrirDesafio — resultado congelado", () => {
 
     expect(mockTransaction).not.toHaveBeenCalled();
     expect(mockDeleteMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("encerrarDesafio — notificação", () => {
+  beforeEach(() => {
+    mockRequererAcessoPainel.mockReset().mockResolvedValue({ user: { id: "patty-1" } });
+    mockUpdate.mockReset().mockResolvedValue({});
+  });
+
+  it("avisa as clientes ativas, depois da resposta, quando o desafio sai de ativo para encerrado", async () => {
+    await encerrarDesafio("d1");
+
+    expect(mockNotificarClientesAtivas).not.toHaveBeenCalled();
+    await executarTarefasAgendadas();
+    expect(mockNotificarClientesAtivas).toHaveBeenCalledWith({
+      tipo: "DESAFIO_ENCERRADO",
+      link: "/cliente/desafios",
+    });
+  });
+
+  it("não avisa de novo ao encerrar um desafio que já estava encerrado", async () => {
+    mockFindUnique.mockResolvedValue({ ativo: false });
+
+    await encerrarDesafio("d1");
+    await executarTarefasAgendadas();
+
+    expect(mockNotificarClientesAtivas).not.toHaveBeenCalled();
+  });
+
+  it("não avisa quando o encerramento falha", async () => {
+    mockCalcularPontuacao.mockRejectedValue(new Error("falha no banco"));
+
+    await encerrarDesafio("d1").catch(() => {});
+    await executarTarefasAgendadas();
+
+    expect(mockNotificarClientesAtivas).not.toHaveBeenCalled();
   });
 });

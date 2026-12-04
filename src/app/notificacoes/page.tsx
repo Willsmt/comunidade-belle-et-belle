@@ -22,6 +22,7 @@ import { BotaoMarcarTodasComoLidas } from "./botao-marcar-todas";
 import { listarNotificacoes } from "./queries";
 
 const ICONES: Record<TipoNotificacao, LucideIcon> = {
+  DESAFIO_ENCERRADO: Trophy,
   COMENTARIO_NO_POST: MessageCircle,
   CURTIDA_NO_POST: Heart,
   NOVO_DESAFIO: Trophy,
