@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import DesafiosClientePage from "./page";
 import { redirect } from "next/navigation";
-import { obterDesafioAtivoParaCliente, obterFluxoEncerramento } from "./queries";
+import {
+  listarDesafiosAnteriores,
+  obterDesafioAtivoParaCliente,
+  obterFluxoEncerramento,
+} from "./queries";
 import { alternarMarcacao } from "./actions";
 
 const { mockAuth } = vi.hoisted(() => ({ mockAuth: vi.fn() }));
@@ -19,6 +23,7 @@ vi.mock("@/auth", () => ({ auth: mockAuth }));
 vi.mock("./queries", () => ({
   obterDesafioAtivoParaCliente: vi.fn(),
   obterFluxoEncerramento: vi.fn(),
+  listarDesafiosAnteriores: vi.fn(),
 }));
 
 vi.mock("./actions", () => ({
@@ -37,6 +42,7 @@ describe("DesafiosClientePage", () => {
     mockAuth.mockResolvedValue({ user: { papeis: ["CLIENTE"] } });
     vi.mocked(obterDesafioAtivoParaCliente).mockReset();
     vi.mocked(obterFluxoEncerramento).mockReset();
+    vi.mocked(listarDesafiosAnteriores).mockReset().mockResolvedValue([]);
   });
 
   it("redireciona quem não tem CLIENTE nem GESTORA/ADMIN, sem buscar dados do desafio", async () => {
@@ -354,5 +360,66 @@ describe("DesafiosClientePage", () => {
     expect(
       screen.queryByRole("link", { name: /baixar minha imagem/i }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("DesafiosClientePage — desafios anteriores", () => {
+  beforeEach(() => {
+    mockAuth.mockReset().mockResolvedValue({ user: { papeis: ["CLIENTE"] } });
+    vi.mocked(obterDesafioAtivoParaCliente).mockReset().mockResolvedValue(null);
+    vi.mocked(obterFluxoEncerramento).mockReset().mockResolvedValue(null);
+    vi.mocked(listarDesafiosAnteriores).mockReset().mockResolvedValue([]);
+  });
+
+  it("mostra o pódio com link pro perfil, a própria cliente como Você e a posição dela", async () => {
+    vi.mocked(listarDesafiosAnteriores).mockResolvedValue([
+      {
+        id: "d1",
+        titulo: "Corpo dos sonhos",
+        dataInicio: new Date(2026, 8, 1),
+        dataFim: new Date(2026, 8, 30),
+        participantes: 6,
+        minhaPosicao: { posicao: 2, pontos: 20 },
+        podio: [
+          { clienteId: "c1", nome: "Juliana", fotoUrl: null, posicao: 1, pontos: 30, voce: false },
+          { clienteId: "eu", nome: "Ana", fotoUrl: null, posicao: 2, pontos: 20, voce: true },
+        ],
+      },
+    ]);
+
+    render(await DesafiosClientePage());
+
+    const secao = screen.getByRole("region", { name: /desafios anteriores/i });
+    expect(within(secao).getByRole("link", { name: "Juliana" })).toHaveAttribute(
+      "href",
+      "/perfil/c1",
+    );
+    expect(within(secao).getByText("Você")).toBeInTheDocument();
+    expect(within(secao).getByText(/você ficou em 2º de 6/i)).toBeInTheDocument();
+  });
+
+  it("não mostra a seção quando não há histórico", async () => {
+    render(await DesafiosClientePage());
+
+    expect(screen.queryByRole("region", { name: /desafios anteriores/i })).not.toBeInTheDocument();
+  });
+
+  it("no fluxo de encerramento, tira do histórico o desafio que já está na tela", async () => {
+    mockAuth.mockResolvedValue({ user: { papeis: ["GESTORA"] } });
+    vi.mocked(obterFluxoEncerramento).mockResolvedValue({
+      desafio: { id: "d9", titulo: "Atual" },
+      clienteId: "g1",
+      avisoVisto: true,
+      reflexaoMudou: null,
+      reflexaoOrgulho: null,
+      reflexaoContinuar: null,
+      fotoAntesUrl: null,
+      fotoDepoisUrl: null,
+      rankingGeral: [],
+    } as never);
+
+    render(await DesafiosClientePage());
+
+    expect(listarDesafiosAnteriores).toHaveBeenCalledWith("d9");
   });
 });

@@ -6,7 +6,12 @@ import {
   podeAcessarAreaCliente,
   podeAcessarDesafiosCliente,
 } from "@/lib/auth/pode-acessar-painel";
-import { obterDesafioAtivoParaCliente, obterFluxoEncerramento } from "./queries";
+import {
+  listarDesafiosAnteriores,
+  obterDesafioAtivoParaCliente,
+  obterFluxoEncerramento,
+} from "./queries";
+import { DesafiosAnteriores } from "./desafios-anteriores";
 import { RankingToggle } from "./ranking-toggle";
 import { FotosJornada } from "./fotos-jornada";
 import { BotaoMarcarItem } from "./botao-marcar-item";
@@ -43,6 +48,8 @@ export default async function DesafiosClientePage() {
       fotoAntesUrl,
       fotoDepoisUrl,
     } = resultado;
+
+    const anteriores = await listarDesafiosAnteriores();
 
     return (
       <main className="mx-auto w-full max-w-lg px-4 py-6">
@@ -165,6 +172,8 @@ export default async function DesafiosClientePage() {
             })}
           </div>
         )}
+
+        <DesafiosAnteriores desafios={anteriores} />
       </main>
     );
   }
@@ -172,10 +181,14 @@ export default async function DesafiosClientePage() {
   const encerramento = await obterFluxoEncerramento();
 
   if (!encerramento) {
+    const anteriores = await listarDesafiosAnteriores();
+
     return (
       <main className="mx-auto w-full max-w-lg px-4 py-6">
         <h1 className="font-heading text-2xl text-foreground">Desafios</h1>
         <p className="mt-2 text-sm text-muted-foreground">Nenhum desafio ativo no momento.</p>
+
+        <DesafiosAnteriores desafios={anteriores} />
       </main>
     );
   }
@@ -191,6 +204,8 @@ export default async function DesafiosClientePage() {
     fotoDepoisUrl,
     rankingGeral,
   } = encerramento;
+
+  const anteriores = await listarDesafiosAnteriores(desafio.id);
 
   return (
     <main className="mx-auto w-full max-w-lg px-4 py-6">
@@ -292,6 +307,8 @@ export default async function DesafiosClientePage() {
           </Card>
         </>
       )}
+
+      <DesafiosAnteriores desafios={anteriores} />
     </main>
   );
 }

@@ -218,3 +218,83 @@ export async function obterFluxoEncerramento() {
     rankingGeral,
   };
 }
+
+const LIMITE_DESAFIOS_ANTERIORES = 12;
+
+const selecaoPessoaComFoto = {
+  id: true,
+  name: true,
+  image: true,
+  perfil: { select: { fotoChave: true } },
+} as const;
+
+// Histórico a partir do resultado congelado no encerramento (ResultadoDesafio),
+// nunca recalculado. Desafio sem ninguém pontuando não entra.
+export async function listarDesafiosAnteriores(excluirDesafioId?: string) {
+  const session = await auth();
+
+  if (!session?.user?.id) {
+    throw new Error("Sessão inválida");
+  }
+
+  const clienteId = session.user.id;
+
+  const desafios = await prisma.desafio.findMany({
+    where: {
+      ativo: false,
+      resultados: { some: {} },
+      ...(excluirDesafioId ? { id: { not: excluirDesafioId } } : {}),
+    },
+    orderBy: [{ dataFim: "desc" }, { id: "desc" }],
+    take: LIMITE_DESAFIOS_ANTERIORES,
+    select: {
+      id: true,
+      titulo: true,
+      dataInicio: true,
+      dataFim: true,
+      _count: { select: { resultados: true } },
+      resultados: {
+        where: { posicao: { lte: 3 } },
+        orderBy: [{ posicao: "asc" }, { clienteId: "asc" }],
+        select: { posicao: true, pontos: true, cliente: { select: selecaoPessoaComFoto } },
+      },
+    },
+  });
+
+  if (desafios.length === 0) {
+    return [];
+  }
+
+  const minhas = await prisma.resultadoDesafio.findMany({
+    where: { clienteId, desafioId: { in: desafios.map((desafio) => desafio.id) } },
+    select: { desafioId: true, posicao: true, pontos: true },
+  });
+  const minhaPorDesafio = new Map(
+    minhas.map((linha) => [linha.desafioId, { posicao: linha.posicao, pontos: linha.pontos }]),
+  );
+
+  return Promise.all(
+    desafios.map(async (desafio) => ({
+      id: desafio.id,
+      titulo: desafio.titulo,
+      dataInicio: desafio.dataInicio,
+      dataFim: desafio.dataFim,
+      participantes: desafio._count.resultados,
+      minhaPosicao: minhaPorDesafio.get(desafio.id) ?? null,
+      podio: await Promise.all(
+        desafio.resultados.map(async (linha) => ({
+          clienteId: linha.cliente.id,
+          nome: nomeParaExibicao(linha.cliente.name),
+          posicao: linha.posicao,
+          pontos: linha.pontos,
+          voce: linha.cliente.id === clienteId,
+          fotoUrl: linha.cliente.perfil?.fotoChave
+            ? await gerarUrlAssinadaPerfil(linha.cliente.perfil.fotoChave)
+            : (linha.cliente.image ?? null),
+        })),
+      ),
+    })),
+  );
+}
+
+export type DesafioAnterior = Awaited<ReturnType<typeof listarDesafiosAnteriores>>[number];

@@ -16,7 +16,11 @@ vi.mock("@/lib/storage/comprovantes-item-desafio", () => ({
   uploadComprovanteItem: mockUploadComprovanteItem,
 }));
 
-import { obterDesafioAtivoParaCliente, obterFluxoEncerramento } from "./queries";
+import {
+  listarDesafiosAnteriores,
+  obterDesafioAtivoParaCliente,
+  obterFluxoEncerramento,
+} from "./queries";
 import { marcarItemComFoto } from "./actions";
 
 afterEach(async () => {
@@ -304,5 +308,80 @@ describe("obterFluxoEncerramento (Postgres real)", () => {
     expect(resultado?.rankingGeral).toEqual([
       { clienteId: clienteA.id, nome: "Cliente A", pontos: 10, fotoUrl: null },
     ]);
+  });
+});
+
+describe("listarDesafiosAnteriores (Postgres real)", () => {
+  function criarDesafio(titulo: string, dataFim: string, ativo = false) {
+    return prisma.desafio.create({
+      data: { titulo, dataInicio: new Date("2026-01-01"), dataFim: new Date(dataFim), ativo },
+    });
+  }
+
+  function criarPessoas(nomes: string[]) {
+    return Promise.all(
+      nomes.map((nome) =>
+        prisma.user.create({ data: { email: `${nome}@x.com`, status: "ATIVO", name: nome } }),
+      ),
+    );
+  }
+
+  it("lista só encerrados com resultado, do mais recente pro mais antigo, com pódio e a posição da cliente", async () => {
+    const [eu, ju, bia, cris] = await criarPessoas(["eu", "ju", "bia", "cris"]);
+    mockAuth.mockResolvedValue({ user: { id: eu.id } });
+
+    const antigo = await criarDesafio("Antigo", "2026-03-31");
+    const recente = await criarDesafio("Recente", "2026-09-30");
+    await criarDesafio("Vazio", "2026-10-31");
+    const ativo = await criarDesafio("Ativo", "2026-12-31", true);
+
+    await prisma.resultadoDesafio.createMany({
+      data: [
+        { desafioId: antigo.id, clienteId: ju.id, posicao: 1, pontos: 30 },
+        { desafioId: antigo.id, clienteId: bia.id, posicao: 1, pontos: 30 },
+        { desafioId: antigo.id, clienteId: cris.id, posicao: 3, pontos: 20 },
+        { desafioId: antigo.id, clienteId: eu.id, posicao: 4, pontos: 10 },
+        { desafioId: recente.id, clienteId: ju.id, posicao: 1, pontos: 50 },
+        { desafioId: ativo.id, clienteId: eu.id, posicao: 1, pontos: 99 },
+      ],
+    });
+
+    const lista = await listarDesafiosAnteriores();
+
+    expect(lista.map((desafio) => desafio.titulo)).toEqual(["Recente", "Antigo"]);
+    const [maisRecente, maisAntigo] = lista;
+    expect(maisRecente.participantes).toBe(1);
+    expect(maisRecente.minhaPosicao).toBeNull();
+    expect(maisAntigo.participantes).toBe(4);
+    expect(maisAntigo.minhaPosicao).toEqual({ posicao: 4, pontos: 10 });
+
+    const empatadas = [ju.id, bia.id].sort();
+    expect(maisAntigo.podio.map((linha) => [linha.posicao, linha.clienteId])).toEqual([
+      [1, empatadas[0]],
+      [1, empatadas[1]],
+      [3, cris.id],
+    ]);
+    expect(maisAntigo.podio.some((linha) => linha.voce)).toBe(false);
+  });
+
+  it("exclui o desafio informado e marca a própria cliente no pódio", async () => {
+    const [eu, ju] = await criarPessoas(["eu", "ju"]);
+    mockAuth.mockResolvedValue({ user: { id: eu.id } });
+
+    const antigo = await criarDesafio("Antigo", "2026-03-31");
+    const recente = await criarDesafio("Recente", "2026-09-30");
+    await prisma.resultadoDesafio.createMany({
+      data: [
+        { desafioId: antigo.id, clienteId: eu.id, posicao: 1, pontos: 40 },
+        { desafioId: antigo.id, clienteId: ju.id, posicao: 2, pontos: 10 },
+        { desafioId: recente.id, clienteId: ju.id, posicao: 1, pontos: 50 },
+      ],
+    });
+
+    const lista = await listarDesafiosAnteriores(recente.id);
+
+    expect(lista.map((desafio) => desafio.titulo)).toEqual(["Antigo"]);
+    expect(lista[0].podio[0]).toMatchObject({ clienteId: eu.id, voce: true });
+    expect(lista[0].minhaPosicao).toEqual({ posicao: 1, pontos: 40 });
   });
 });
