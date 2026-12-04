@@ -31,7 +31,7 @@ export function CartaoPost({
   const ImagemDoPost = post.fotoEvolucaoId ? ImagemSensivel : Image;
 
   return (
-    <Card>
+    <Card id={`post-${post.id}`} className="scroll-mt-20">
       <CardHeader className="flex-row items-center justify-between space-y-0">
         <div>
           {post.destaque && (

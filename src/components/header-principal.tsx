@@ -13,6 +13,7 @@ import {
 import { podeAcessarAreaCliente } from "@/lib/auth/pode-acessar-painel";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { SinoNotificacoes } from "@/components/sino-notificacoes";
 import logoBelleEtBelle from "../../public/logo/logo-horizontal.svg";
 
 export function HeaderPrincipal({
@@ -60,6 +61,7 @@ export function HeaderPrincipal({
         </nav>
 
         <div className="flex items-center gap-1 md:justify-self-end">
+          {userId && <SinoNotificacoes />}
           {podeAcessarAreaCliente(papeis) && userId && (
             <Link
               href={`/perfil/${userId}`}
