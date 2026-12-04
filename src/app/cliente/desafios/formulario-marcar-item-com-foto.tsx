@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { marcarItemComFoto } from "./actions";
 import { Button } from "@/components/ui/button";
 import { useAcaoComErro } from "@/hooks/use-acao-com-erro";
+import { RotateCw } from "lucide-react";
+import { proximaRotacao } from "@/components/seletor-de-foto";
+import type { Rotacao } from "@/lib/storage/comprimir-imagem";
 
 export function FormularioMarcarItemComFoto({
   itemId,
@@ -16,6 +19,7 @@ export function FormularioMarcarItemComFoto({
   const inputRef = useRef<HTMLInputElement>(null);
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [rotacao, setRotacao] = useState<Rotacao>(0);
 
   useEffect(() => {
     return () => {
@@ -37,6 +41,7 @@ export function FormularioMarcarItemComFoto({
       return URL.createObjectURL(novoArquivo);
     });
     setArquivo(novoArquivo);
+    setRotacao(0);
   }
 
   function handleTrocarFoto() {
@@ -50,6 +55,7 @@ export function FormularioMarcarItemComFoto({
     }
     const formData = new FormData();
     formData.append("foto", arquivo);
+    formData.append("rotacao", String(rotacao));
     executar(() => marcarItemComFoto(itemId, formData));
   }
 
@@ -87,8 +93,18 @@ export function FormularioMarcarItemComFoto({
           <img
             src={previewUrl}
             alt="Prévia da foto selecionada"
+            style={{ transform: `rotate(${rotacao}deg)` }}
             className="size-16 rounded-lg object-cover"
           />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-label="Girar foto"
+            onClick={() => setRotacao(proximaRotacao)}
+          >
+            <RotateCw aria-hidden className="size-4" />
+          </Button>
           <Button type="button" size="sm" variant="outline" onClick={handleTrocarFoto}>
             Trocar foto
           </Button>

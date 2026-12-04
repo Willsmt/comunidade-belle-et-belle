@@ -7,6 +7,10 @@ import type { Rotacao } from "@/lib/storage/comprimir-imagem";
 
 const PROXIMA_ROTACAO: Record<Rotacao, Rotacao> = { 0: 90, 90: 180, 180: 270, 270: 0 };
 
+export function proximaRotacao(rotacao: Rotacao): Rotacao {
+  return PROXIMA_ROTACAO[rotacao];
+}
+
 const CLASSE_INPUT =
   "text-sm text-muted-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-secondary-foreground";
 
@@ -96,7 +100,7 @@ export function SeletorDeFoto({
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => setRotacao((r) => PROXIMA_ROTACAO[r])}
+              onClick={() => setRotacao(proximaRotacao)}
             >
               <RotateCw aria-hidden className="size-4" />
               Girar

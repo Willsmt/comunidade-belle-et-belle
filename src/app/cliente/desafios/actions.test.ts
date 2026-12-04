@@ -260,6 +260,49 @@ describe("participarDesafioSurpresa", () => {
     expect(mockRevalidatePath).toHaveBeenCalledWith("/cliente/desafios");
   });
 
+  it("[rotação 90] faz upload da comprovação e cria a participação com a chave", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
+    mockSurpresaFindUniqueOrThrow.mockResolvedValue({
+      id: "s1",
+      exigeComprovacao: true,
+    });
+    mockParticipacaoFindUnique.mockResolvedValue(null);
+    mockUploadComprovante.mockResolvedValue("comprovantes-surpresa/cliente-1/abc.webp");
+    mockParticipacaoCreate.mockResolvedValue({});
+
+    const arquivo = new File(["conteudo"], "foto.png", { type: "image/png" });
+
+    const formData = buildFormDataComArquivo("comprovacao", arquivo);
+    formData.set("rotacao", "90");
+    await participarDesafioSurpresa("s1", formData);
+
+    expect(mockUploadComprovante).toHaveBeenCalledWith(arquivo, "cliente-1", 90);
+    expect(mockParticipacaoCreate).toHaveBeenCalledWith({
+      data: {
+        desafioSurpresaId: "s1",
+        clienteId: "cliente-1",
+        fotoChave: "comprovantes-surpresa/cliente-1/abc.webp",
+      },
+    });
+  });
+
+  it("rejeita rotação manipulada da comprovação sem upload nem participação", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
+    mockSurpresaFindUniqueOrThrow.mockResolvedValue({ id: "s1", exigeComprovacao: true });
+    mockParticipacaoFindUnique.mockResolvedValue(null);
+    const formData = buildFormDataComArquivo(
+      "comprovacao",
+      new File(["x"], "foto.png", { type: "image/png" }),
+    );
+    formData.set("rotacao", "x");
+
+    await expect(participarDesafioSurpresa("s1", formData)).rejects.toThrow(
+      "Rotação de imagem inválida.",
+    );
+    expect(mockUploadComprovante).not.toHaveBeenCalled();
+    expect(mockParticipacaoCreate).not.toHaveBeenCalled();
+  });
+
   it("faz upload da comprovação e cria a participação com a chave", async () => {
     mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
     mockSurpresaFindUniqueOrThrow.mockResolvedValue({
@@ -274,7 +317,7 @@ describe("participarDesafioSurpresa", () => {
 
     await participarDesafioSurpresa("s1", buildFormDataComArquivo("comprovacao", arquivo));
 
-    expect(mockUploadComprovante).toHaveBeenCalledWith(arquivo, "cliente-1");
+    expect(mockUploadComprovante).toHaveBeenCalledWith(arquivo, "cliente-1", 0);
     expect(mockParticipacaoCreate).toHaveBeenCalledWith({
       data: {
         desafioSurpresaId: "s1",
@@ -453,6 +496,52 @@ describe("marcarItemComFoto", () => {
     expect(mockMarcacaoCreate).not.toHaveBeenCalled();
   });
 
+  it("[rotação 90] faz upload da foto e cria a marcação pendente (validado: false)", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
+    mockItemFindUniqueOrThrow.mockResolvedValue({
+      id: "i1",
+      exigeFoto: true,
+      categoria: { desafioId: "d1" },
+    });
+    mockMarcacaoFindUnique.mockResolvedValue(null);
+    mockUploadComprovanteItem.mockResolvedValue("comprovantes-item/cliente-1/abc.webp");
+    mockMarcacaoCreate.mockResolvedValue({});
+
+    const arquivo = new File(["conteudo"], "foto.png", { type: "image/png" });
+    const formData = buildFormDataComArquivo("foto", arquivo);
+    formData.set("rotacao", "90");
+    await marcarItemComFoto("i1", formData);
+
+    expect(mockUploadComprovanteItem).toHaveBeenCalledWith(arquivo, "cliente-1", 90);
+    expect(mockMarcacaoCreate).toHaveBeenCalledWith({
+      data: {
+        itemId: "i1",
+        clienteId: "cliente-1",
+        data: expect.any(Date),
+        fotoChave: "comprovantes-item/cliente-1/abc.webp",
+        validado: false,
+      },
+    });
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/cliente/desafios");
+  });
+
+  it("rejeita rotação manipulada da foto do item sem upload nem marcação", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
+    mockItemFindUniqueOrThrow.mockResolvedValue({ id: "i1", exigeFoto: true, categoria: {} });
+    mockMarcacaoFindUnique.mockResolvedValue(null);
+    const formData = buildFormDataComArquivo(
+      "foto",
+      new File(["x"], "foto.png", { type: "image/png" }),
+    );
+    formData.set("rotacao", "45");
+
+    await expect(marcarItemComFoto("i1", formData)).rejects.toThrow(
+      "Rotação de imagem inválida.",
+    );
+    expect(mockUploadComprovanteItem).not.toHaveBeenCalled();
+    expect(mockMarcacaoCreate).not.toHaveBeenCalled();
+  });
+
   it("faz upload da foto e cria a marcação pendente (validado: false)", async () => {
     mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
     mockItemFindUniqueOrThrow.mockResolvedValue({
@@ -467,7 +556,7 @@ describe("marcarItemComFoto", () => {
     const arquivo = new File(["conteudo"], "foto.png", { type: "image/png" });
     await marcarItemComFoto("i1", buildFormDataComArquivo("foto", arquivo));
 
-    expect(mockUploadComprovanteItem).toHaveBeenCalledWith(arquivo, "cliente-1");
+    expect(mockUploadComprovanteItem).toHaveBeenCalledWith(arquivo, "cliente-1", 0);
     expect(mockMarcacaoCreate).toHaveBeenCalledWith({
       data: {
         itemId: "i1",

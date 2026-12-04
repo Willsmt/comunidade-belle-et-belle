@@ -80,7 +80,7 @@ export async function marcarItemComFoto(itemId: string, formData: FormData) {
       throw new AppError("Envie uma foto");
     }
 
-    const fotoChave = await uploadComprovanteItem(arquivo, clienteId);
+    const fotoChave = await uploadComprovanteItem(arquivo, clienteId, lerRotacao(formData.get("rotacao")));
 
     try {
       await prisma.marcacaoItem.create({
@@ -122,7 +122,7 @@ export async function participarDesafioSurpresa(
       if (!(arquivo instanceof File) || arquivo.size === 0) {
         throw new AppError("Envie a foto de comprovação");
       }
-      fotoChave = await uploadComprovante(arquivo, clienteId);
+      fotoChave = await uploadComprovante(arquivo, clienteId, lerRotacao(formData.get("rotacao")));
     }
 
     try {

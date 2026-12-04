@@ -3,6 +3,7 @@
 import { participarDesafioSurpresa } from "./actions";
 import { Button } from "@/components/ui/button";
 import { useAcaoComErro } from "@/hooks/use-acao-com-erro";
+import { SeletorDeFoto } from "@/components/seletor-de-foto";
 
 export function FormularioParticiparSurpresa({
   surpresaId,
@@ -28,20 +29,7 @@ export function FormularioParticiparSurpresa({
       className="flex flex-col gap-2"
     >
       {exigeComprovacao && (
-        <label
-          htmlFor={`comprovacao-${surpresaId}`}
-          className="flex flex-col gap-1 text-sm font-medium text-foreground"
-        >
-          Foto de comprovação
-          <input
-            id={`comprovacao-${surpresaId}`}
-            name="comprovacao"
-            type="file"
-            accept="image/*"
-            required
-            className="text-xs text-muted-foreground file:mr-2 file:rounded-lg file:border-0 file:bg-secondary file:px-2 file:py-1 file:text-xs file:font-medium file:text-secondary-foreground"
-          />
-        </label>
+        <SeletorDeFoto rotulo="Foto de comprovação" name="comprovacao" required />
       )}
       {erro && <p role="alert">{erro}</p>}
       <Button type="submit" size="sm" disabled={isPending}>

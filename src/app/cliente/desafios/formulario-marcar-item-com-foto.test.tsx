@@ -49,6 +49,38 @@ describe("FormularioMarcarItemComFoto", () => {
     expect(screen.getByRole("button", { name: /confirmar/i })).toBeInTheDocument();
   });
 
+  it("girar reflete na prévia e envia a rotação junto com a foto", async () => {
+    vi.mocked(marcarItemComFoto).mockResolvedValue(undefined as never);
+    render(<FormularioMarcarItemComFoto itemId="i1" descricao="Ida à academia" />);
+    selecionarArquivo(screen.getByLabelText("Foto", { selector: "input" }), "foto1.png");
+
+    const girar = screen.getByRole("button", { name: /girar foto/i });
+    fireEvent.click(girar);
+    fireEvent.click(girar);
+    expect(screen.getByAltText("Prévia da foto selecionada").style.transform).toBe(
+      "rotate(180deg)",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /confirmar/i }));
+    await waitFor(() => expect(marcarItemComFoto).toHaveBeenCalledTimes(1));
+    const formData = vi.mocked(marcarItemComFoto).mock.calls[0][1] as FormData;
+    expect(formData.get("rotacao")).toBe("180");
+  });
+
+  it("selecionar outra foto zera a rotação", () => {
+    render(<FormularioMarcarItemComFoto itemId="i1" descricao="Ida à academia" />);
+    const input = screen.getByLabelText("Foto", { selector: "input" });
+    selecionarArquivo(input, "foto1.png");
+    fireEvent.click(screen.getByRole("button", { name: /girar foto/i }));
+
+    fireEvent.click(screen.getByRole("button", { name: /trocar foto/i }));
+    selecionarArquivo(input, "foto2.png");
+
+    expect(screen.getByAltText("Prévia da foto selecionada").style.transform).toBe(
+      "rotate(0deg)",
+    );
+  });
+
   it("trocar a foto atualiza o preview e revoga a URL anterior", () => {
     render(<FormularioMarcarItemComFoto itemId="i1" descricao="Ida à academia" />);
 
