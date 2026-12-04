@@ -1,32 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { calcularPontuacao } from "./pontuacao";
 import { obterDataDeHoje } from "@/lib/hoje";
-
-async function calcularRankingParaConquista(
-  desafioId: string,
-  dataInicio?: Date,
-  dataFim?: Date,
-) {
-  const marcacoes = await prisma.marcacaoItem.findMany({
-    where: {
-      validado: true,
-      item: { categoria: { desafioId } },
-      ...(dataInicio && dataFim ? { data: { gte: dataInicio, lte: dataFim } } : {}),
-    },
-    include: {
-      item: { select: { pontos: true } },
-    },
-  });
-
-  const pontosPorCliente = new Map<string, number>();
-  for (const marcacao of marcacoes) {
-    const atual = pontosPorCliente.get(marcacao.clienteId) ?? 0;
-    pontosPorCliente.set(marcacao.clienteId, atual + marcacao.item.pontos);
-  }
-
-  return [...pontosPorCliente.entries()]
-    .map(([clienteId, pontos]) => ({ clienteId, pontos }))
-    .sort((a, b) => b.pontos - a.pontos);
-}
 
 async function regraSatisfeitaHoje(
   regra: {
@@ -147,7 +121,7 @@ export async function verificarConquistasRankingSemanal(
     const fimSemana = new Date(inicioSemana);
     fimSemana.setUTCDate(fimSemana.getUTCDate() + 6);
 
-    const ranking = await calcularRankingParaConquista(desafioId, inicioSemana, fimSemana);
+    const ranking = await calcularPontuacao(desafioId, { inicio: inicioSemana, fim: fimSemana });
     if (ranking.length === 0 || ranking[0].pontos === 0) continue;
 
     const maiorPontuacao = ranking[0].pontos;
@@ -179,7 +153,7 @@ export async function verificarConquistaRankingGeral(desafioId: string) {
   });
   if (jaPremiada) return;
 
-  const ranking = await calcularRankingParaConquista(desafioId);
+  const ranking = await calcularPontuacao(desafioId);
   if (ranking.length === 0 || ranking[0].pontos === 0) return;
 
   const maiorPontuacao = ranking[0].pontos;

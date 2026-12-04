@@ -8,6 +8,7 @@ const {
   mockMarcacaoFindMany,
   mockItemCount,
   mockDesafioFindUniqueOrThrow,
+  mockParticipacaoFindMany,
 } = vi.hoisted(() => ({
   mockRegraFindMany: vi.fn(),
   mockConquistaFindFirst: vi.fn(),
@@ -16,6 +17,8 @@ const {
   mockMarcacaoFindMany: vi.fn(),
   mockItemCount: vi.fn(),
   mockDesafioFindUniqueOrThrow: vi.fn(),
+  // Ranking geral também soma desafio surpresa validado; padrão: nenhum.
+  mockParticipacaoFindMany: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -25,6 +28,7 @@ vi.mock("@/lib/prisma", () => ({
     marcacaoItem: { count: mockMarcacaoCount, findMany: mockMarcacaoFindMany },
     itemDesafio: { count: mockItemCount },
     desafio: { findUniqueOrThrow: mockDesafioFindUniqueOrThrow },
+    participacaoSurpresa: { findMany: mockParticipacaoFindMany },
   },
 }));
 
@@ -299,7 +303,7 @@ describe("verificarConquistaRankingGeral", () => {
 
     expect(mockMarcacaoFindMany).toHaveBeenCalledWith({
       where: { validado: true, item: { categoria: { desafioId: "d1" } } },
-      include: { item: { select: { pontos: true } } },
+      select: { clienteId: true, item: { select: { pontos: true } } },
     });
     expect(mockConquistaCreate).toHaveBeenCalledWith({
       data: {
