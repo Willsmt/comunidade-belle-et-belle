@@ -4,6 +4,7 @@ import { agendarNotificacao } from "@/lib/notificacoes/agendar";
 import { notificar } from "@/lib/notificacoes/notificar";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { requererAcessoPainel } from "@/lib/auth/requerer-acesso-painel";
 import { apagarObjetoEmMelhorEsforco } from "@/lib/storage/objetos";
 import {
@@ -13,41 +14,46 @@ import {
 import { AppError, executarAction } from "@/lib/actions/executar-action";
 
 // Aprovar/rejeitar só vale para quem está na fila: conta PENDENTE que já
-// aceitou o termo (mesmo critério de listarPendentes).
-async function garantirContaNaFila(userId: string) {
-  const conta = await prisma.user.findUnique({
+// aceitou o termo (mesmo critério de listarPendentes). A condição vai no
+// where da própria escrita, então não há janela entre checar e escrever.
+const CONTA_NA_FILA = { status: "PENDENTE", consentimento: { isNot: null } } as const;
+
+// Só escolhe a mensagem depois que a escrita condicional não achou a conta.
+async function erroContaForaDaFila(db: Prisma.TransactionClient, userId: string) {
+  const conta = await db.user.findUnique({
     where: { id: userId },
     select: { status: true, consentimento: { select: { id: true } } },
   });
 
-  if (!conta || conta.status !== "PENDENTE") {
-    throw new AppError("Essa conta não está mais aguardando aprovação.");
+  if (conta?.status === "PENDENTE" && !conta.consentimento) {
+    return new AppError("Esta conta ainda não aceitou o termo de consentimento.");
   }
-  if (!conta.consentimento) {
-    throw new AppError("Esta conta ainda não aceitou o termo de consentimento.");
-  }
+  return new AppError("Essa conta não está mais aguardando aprovação.");
 }
 
 export async function aprovarConta(userId: string) {
   return executarAction(async () => {
     const session = await requererAcessoPainel();
-    await garantirContaNaFila(userId);
 
-    await prisma.$transaction([
-      prisma.user.update({
-        where: { id: userId },
+    await prisma.$transaction(async (tx) => {
+      const { count } = await tx.user.updateMany({
+        where: { id: userId, ...CONTA_NA_FILA },
         data: {
           status: "ATIVO",
           aprovadoPor: session.user.id,
           aprovadoEm: new Date(),
         },
-      }),
-      prisma.usuarioPapel.upsert({
+      });
+      if (count !== 1) {
+        throw await erroContaForaDaFila(tx, userId);
+      }
+
+      await tx.usuarioPapel.upsert({
         where: { userId_papel: { userId, papel: "CLIENTE" } },
         create: { userId, papel: "CLIENTE" },
         update: {},
-      }),
-    ]);
+      });
+    });
 
     revalidatePath("/painel/aprovacoes");
   });
@@ -56,9 +62,13 @@ export async function aprovarConta(userId: string) {
 export async function rejeitarConta(userId: string) {
   return executarAction(async () => {
     await requererAcessoPainel();
-    await garantirContaNaFila(userId);
 
-    await prisma.user.delete({ where: { id: userId } });
+    const { count } = await prisma.user.deleteMany({
+      where: { id: userId, ...CONTA_NA_FILA },
+    });
+    if (count !== 1) {
+      throw await erroContaForaDaFila(prisma, userId);
+    }
 
     revalidatePath("/painel/aprovacoes");
   });

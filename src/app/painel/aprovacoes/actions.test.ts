@@ -3,8 +3,8 @@ import { AppError } from "@/lib/actions/executar-action";
 
 const {
   mockRequererAcesso,
-  mockUpdate,
-  mockDelete,
+  mockUpdateMany,
+  mockDeleteMany,
   mockUserFindUnique,
   mockUpsert,
   mockTransaction,
@@ -17,8 +17,8 @@ const {
   mockRevalidatePath,
 } = vi.hoisted(() => ({
   mockRequererAcesso: vi.fn(),
-  mockUpdate: vi.fn(),
-  mockDelete: vi.fn(),
+  mockUpdateMany: vi.fn(),
+  mockDeleteMany: vi.fn(),
   mockUserFindUnique: vi.fn(),
   mockUpsert: vi.fn(),
   mockTransaction: vi.fn(),
@@ -72,7 +72,7 @@ beforeEach(() => {
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    user: { update: mockUpdate, delete: mockDelete, findUnique: mockUserFindUnique },
+    user: { updateMany: mockUpdateMany, deleteMany: mockDeleteMany, findUnique: mockUserFindUnique },
     usuarioPapel: { upsert: mockUpsert },
     marcacaoItem: {
       findUniqueOrThrow: mockMarcacaoFindUniqueOrThrow,
@@ -93,97 +93,39 @@ vi.mock("next/cache", () => ({ revalidatePath: mockRevalidatePath }));
 
 import { aprovarConta, rejeitarConta, aprovarMarcacaoItem, rejeitarMarcacaoItem } from "./actions";
 
-const CONTA_NA_FILA = { status: "PENDENTE", consentimento: { id: "consentimento-1" } };
+const CONDICAO_DA_FILA = { status: "PENDENTE", consentimento: { isNot: null } };
 
-// Mesmas recusas para aprovar e rejeitar: só age sobre conta da fila.
-describe.each([
-  ["aprovarConta", aprovarConta],
-  ["rejeitarConta", rejeitarConta],
-] as const)("%s: só conta da fila (PENDENTE com termo aceito)", (_nome, acao) => {
-  beforeEach(() => {
-    mockRequererAcesso.mockReset().mockResolvedValue({ user: { id: "patty-1" } });
-    mockUserFindUnique.mockReset();
-    mockUpdate.mockReset();
-    mockUpsert.mockReset();
-    mockDelete.mockReset();
-    mockTransaction.mockReset();
-  });
+// $transaction interativa: o callback recebe o próprio mock do prisma como tx.
+async function transacaoComMocks(callback: (tx: unknown) => Promise<unknown>) {
+  const { prisma } = await import("@/lib/prisma");
+  return callback(prisma);
+}
 
-  function expectNadaEscrito() {
-    expect(mockUpdate).not.toHaveBeenCalled();
-    expect(mockUpsert).not.toHaveBeenCalled();
-    expect(mockDelete).not.toHaveBeenCalled();
-    expect(mockTransaction).not.toHaveBeenCalled();
-  }
-
-  it("recusa conta PENDENTE que ainda não aceitou o termo", async () => {
-    mockUserFindUnique.mockResolvedValue({ status: "PENDENTE", consentimento: null });
-
-    await expect(acao("user-1")).rejects.toThrow(
-      "Esta conta ainda não aceitou o termo de consentimento.",
-    );
-    expect(mockUserFindUnique).toHaveBeenCalledWith({
-      where: { id: "user-1" },
-      select: { status: true, consentimento: { select: { id: true } } },
-    });
-    expectNadaEscrito();
-  });
-
-  it.each(["ATIVO", "SUSPENSO"])("recusa conta %s, mesmo com termo aceito", async (status) => {
-    mockUserFindUnique.mockResolvedValue({ status, consentimento: { id: "c1" } });
-
-    await expect(acao("user-1")).rejects.toThrow(
-      "Essa conta não está mais aguardando aprovação.",
-    );
-    expectNadaEscrito();
-  });
-
-  it("recusa conta inexistente", async () => {
-    mockUserFindUnique.mockResolvedValue(null);
-
-    await expect(acao("user-1")).rejects.toThrow(
-      "Essa conta não está mais aguardando aprovação.",
-    );
-    expectNadaEscrito();
-  });
-
-  it("não consulta a conta se o acesso ao painel for negado", async () => {
-    mockRequererAcesso.mockRejectedValue(new AppError("Acesso negado"));
-
-    await expect(acao("user-1")).rejects.toThrow("Acesso negado");
-    expect(mockUserFindUnique).not.toHaveBeenCalled();
-  });
+beforeEach(() => {
+  mockRequererAcesso.mockReset().mockResolvedValue({ user: { id: "patty-1" } });
+  mockUserFindUnique.mockReset();
+  mockUpdateMany.mockReset().mockResolvedValue({ count: 1 });
+  mockDeleteMany.mockReset().mockResolvedValue({ count: 1 });
+  mockUpsert.mockReset().mockResolvedValue({});
+  mockTransaction.mockReset().mockImplementation(transacaoComMocks);
+  mockRevalidatePath.mockReset();
 });
 
 describe("aprovarConta", () => {
-  beforeEach(() => {
-    mockUserFindUnique.mockReset().mockResolvedValue(CONTA_NA_FILA);
-    mockRequererAcesso.mockReset();
-    mockUpdate.mockReset();
-    mockUpsert.mockReset();
-    mockTransaction.mockReset();
-    mockRevalidatePath.mockReset();
-    mockTransaction.mockImplementation((ops: Promise<unknown>[]) =>
-      Promise.all(ops),
-    );
-  });
-
-  it("nega e não atualiza nada se o acesso for negado", async () => {
+  it("nega e não escreve nada se o acesso for negado", async () => {
     mockRequererAcesso.mockRejectedValue(new AppError("Acesso negado"));
+
     await expect(aprovarConta("user-1")).rejects.toThrow("Acesso negado");
-    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockUpdateMany).not.toHaveBeenCalled();
     expect(mockUpsert).not.toHaveBeenCalled();
   });
 
-  it("aprova, registra quem aprovou e atribui o papel CLIENTE, na mesma transação", async () => {
-    mockRequererAcesso.mockResolvedValue({ user: { id: "patty-1" } });
-    mockUpdate.mockResolvedValue({});
-    mockUpsert.mockResolvedValue({});
-
+  it("aprova com a condição da fila no where e atribui CLIENTE, na mesma transação", async () => {
     await aprovarConta("user-1");
 
-    expect(mockUpdate).toHaveBeenCalledWith({
-      where: { id: "user-1" },
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(mockUpdateMany).toHaveBeenCalledWith({
+      where: { id: "user-1", ...CONDICAO_DA_FILA },
       data: {
         status: "ATIVO",
         aprovadoPor: "patty-1",
@@ -195,45 +137,74 @@ describe("aprovarConta", () => {
       create: { userId: "user-1", papel: "CLIENTE" },
       update: {},
     });
-    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(mockUserFindUnique).not.toHaveBeenCalled();
     expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/aprovacoes");
   });
 
-  it("é idempotente: não duplica o papel CLIENTE se o usuário já tiver (upsert)", async () => {
-    mockRequererAcesso.mockResolvedValue({ user: { id: "patty-1" } });
-    mockUpdate.mockResolvedValue({});
-    mockUpsert.mockResolvedValue({});
+  it("conta sem termo: a escrita condicional não acha ninguém, não dá papel e explica o motivo", async () => {
+    mockUpdateMany.mockResolvedValue({ count: 0 });
+    mockUserFindUnique.mockResolvedValue({ status: "PENDENTE", consentimento: null });
 
-    await aprovarConta("user-1");
-
-    expect(mockUpsert).toHaveBeenCalledWith(
-      expect.objectContaining({ update: {} }),
+    await expect(aprovarConta("user-1")).rejects.toThrow(
+      "Esta conta ainda não aceitou o termo de consentimento.",
     );
+    expect(mockUpsert).not.toHaveBeenCalled();
+    expect(mockRevalidatePath).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["ATIVO", { status: "ATIVO", consentimento: { id: "c1" } }],
+    ["SUSPENSO", { status: "SUSPENSO", consentimento: { id: "c1" } }],
+    ["inexistente", null],
+  ])("conta %s: recusa sem dar papel", async (_caso, conta) => {
+    mockUpdateMany.mockResolvedValue({ count: 0 });
+    mockUserFindUnique.mockResolvedValue(conta);
+
+    await expect(aprovarConta("user-1")).rejects.toThrow(
+      "Essa conta não está mais aguardando aprovação.",
+    );
+    expect(mockUpsert).not.toHaveBeenCalled();
   });
 });
 
 describe("rejeitarConta", () => {
-  beforeEach(() => {
-    mockUserFindUnique.mockReset().mockResolvedValue(CONTA_NA_FILA);
-    mockRequererAcesso.mockReset();
-    mockDelete.mockReset();
-    mockRevalidatePath.mockReset();
-  });
-
-  it("nega e não deleta nada se o acesso for negado", async () => {
+  it("nega e não apaga nada se o acesso for negado", async () => {
     mockRequererAcesso.mockRejectedValue(new AppError("Acesso negado"));
+
     await expect(rejeitarConta("user-1")).rejects.toThrow("Acesso negado");
-    expect(mockDelete).not.toHaveBeenCalled();
+    expect(mockDeleteMany).not.toHaveBeenCalled();
   });
 
-  it("deleta o registro do usuário", async () => {
-    mockRequererAcesso.mockResolvedValue({ user: { id: "patty-1" } });
-    mockDelete.mockResolvedValue({});
-
+  it("apaga com a condição da fila no where", async () => {
     await rejeitarConta("user-1");
 
-    expect(mockDelete).toHaveBeenCalledWith({ where: { id: "user-1" } });
+    expect(mockDeleteMany).toHaveBeenCalledWith({
+      where: { id: "user-1", ...CONDICAO_DA_FILA },
+    });
+    expect(mockUserFindUnique).not.toHaveBeenCalled();
     expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/aprovacoes");
+  });
+
+  it("conta sem termo: nada é apagado e explica o motivo", async () => {
+    mockDeleteMany.mockResolvedValue({ count: 0 });
+    mockUserFindUnique.mockResolvedValue({ status: "PENDENTE", consentimento: null });
+
+    await expect(rejeitarConta("user-1")).rejects.toThrow(
+      "Esta conta ainda não aceitou o termo de consentimento.",
+    );
+    expect(mockRevalidatePath).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["ATIVO", { status: "ATIVO", consentimento: { id: "c1" } }],
+    ["inexistente", null],
+  ])("conta %s: recusa", async (_caso, conta) => {
+    mockDeleteMany.mockResolvedValue({ count: 0 });
+    mockUserFindUnique.mockResolvedValue(conta);
+
+    await expect(rejeitarConta("user-1")).rejects.toThrow(
+      "Essa conta não está mais aguardando aprovação.",
+    );
   });
 });
 
