@@ -219,7 +219,19 @@ export async function obterFluxoEncerramento() {
   };
 }
 
-const LIMITE_DESAFIOS_ANTERIORES = 12;
+export const DESAFIOS_POR_PAGINA = 10;
+
+function filtroDesafiosAnteriores(excluirDesafioId?: string) {
+  return {
+    ativo: false,
+    resultados: { some: {} },
+    ...(excluirDesafioId ? { id: { not: excluirDesafioId } } : {}),
+  };
+}
+
+export function contarDesafiosAnteriores(excluirDesafioId?: string) {
+  return prisma.desafio.count({ where: filtroDesafiosAnteriores(excluirDesafioId) });
+}
 
 const selecaoPessoaComFoto = {
   id: true,
@@ -230,7 +242,10 @@ const selecaoPessoaComFoto = {
 
 // Histórico a partir do resultado congelado no encerramento (ResultadoDesafio),
 // nunca recalculado. Desafio sem ninguém pontuando não entra.
-export async function listarDesafiosAnteriores(excluirDesafioId?: string) {
+export async function listarDesafiosAnteriores(
+  excluirDesafioId?: string,
+  { limite = DESAFIOS_POR_PAGINA, pagina = 1 }: { limite?: number; pagina?: number } = {},
+) {
   const session = await auth();
 
   if (!session?.user?.id) {
@@ -240,13 +255,10 @@ export async function listarDesafiosAnteriores(excluirDesafioId?: string) {
   const clienteId = session.user.id;
 
   const desafios = await prisma.desafio.findMany({
-    where: {
-      ativo: false,
-      resultados: { some: {} },
-      ...(excluirDesafioId ? { id: { not: excluirDesafioId } } : {}),
-    },
+    where: filtroDesafiosAnteriores(excluirDesafioId),
     orderBy: [{ dataFim: "desc" }, { id: "desc" }],
-    take: LIMITE_DESAFIOS_ANTERIORES,
+    skip: (pagina - 1) * limite,
+    take: limite,
     select: {
       id: true,
       titulo: true,

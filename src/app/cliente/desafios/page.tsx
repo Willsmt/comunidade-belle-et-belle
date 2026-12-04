@@ -7,6 +7,7 @@ import {
   podeAcessarDesafiosCliente,
 } from "@/lib/auth/pode-acessar-painel";
 import {
+  contarDesafiosAnteriores,
   listarDesafiosAnteriores,
   obterDesafioAtivoParaCliente,
   obterFluxoEncerramento,
@@ -49,7 +50,10 @@ export default async function DesafiosClientePage() {
       fotoDepoisUrl,
     } = resultado;
 
-    const anteriores = await listarDesafiosAnteriores();
+    const [anteriores, totalAnteriores] = await Promise.all([
+      listarDesafiosAnteriores(undefined, { limite: 1 }),
+      contarDesafiosAnteriores(),
+    ]);
 
     return (
       <main className="mx-auto w-full max-w-lg px-4 py-6">
@@ -173,7 +177,7 @@ export default async function DesafiosClientePage() {
           </div>
         )}
 
-        <DesafiosAnteriores desafios={anteriores} />
+        <DesafiosAnteriores desafios={anteriores} verTodos={totalAnteriores > 1} />
       </main>
     );
   }
@@ -181,14 +185,17 @@ export default async function DesafiosClientePage() {
   const encerramento = await obterFluxoEncerramento();
 
   if (!encerramento) {
-    const anteriores = await listarDesafiosAnteriores();
+    const [anteriores, totalAnteriores] = await Promise.all([
+      listarDesafiosAnteriores(undefined, { limite: 1 }),
+      contarDesafiosAnteriores(),
+    ]);
 
     return (
       <main className="mx-auto w-full max-w-lg px-4 py-6">
         <h1 className="font-heading text-2xl text-foreground">Desafios</h1>
         <p className="mt-2 text-sm text-muted-foreground">Nenhum desafio ativo no momento.</p>
 
-        <DesafiosAnteriores desafios={anteriores} />
+        <DesafiosAnteriores desafios={anteriores} verTodos={totalAnteriores > 1} />
       </main>
     );
   }
@@ -205,7 +212,10 @@ export default async function DesafiosClientePage() {
     rankingGeral,
   } = encerramento;
 
-  const anteriores = await listarDesafiosAnteriores(desafio.id);
+  const [anteriores, totalAnteriores] = await Promise.all([
+    listarDesafiosAnteriores(desafio.id, { limite: 1 }),
+    contarDesafiosAnteriores(desafio.id),
+  ]);
 
   return (
     <main className="mx-auto w-full max-w-lg px-4 py-6">
@@ -308,7 +318,7 @@ export default async function DesafiosClientePage() {
         </>
       )}
 
-      <DesafiosAnteriores desafios={anteriores} />
+      <DesafiosAnteriores desafios={anteriores} verTodos={totalAnteriores > 1} />
     </main>
   );
 }

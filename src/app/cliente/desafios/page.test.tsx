@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import DesafiosClientePage from "./page";
 import { redirect } from "next/navigation";
 import {
+  contarDesafiosAnteriores,
   listarDesafiosAnteriores,
   obterDesafioAtivoParaCliente,
   obterFluxoEncerramento,
@@ -24,6 +25,7 @@ vi.mock("./queries", () => ({
   obterDesafioAtivoParaCliente: vi.fn(),
   obterFluxoEncerramento: vi.fn(),
   listarDesafiosAnteriores: vi.fn(),
+  contarDesafiosAnteriores: vi.fn(),
 }));
 
 vi.mock("./actions", () => ({
@@ -43,6 +45,7 @@ describe("DesafiosClientePage", () => {
     vi.mocked(obterDesafioAtivoParaCliente).mockReset();
     vi.mocked(obterFluxoEncerramento).mockReset();
     vi.mocked(listarDesafiosAnteriores).mockReset().mockResolvedValue([]);
+    vi.mocked(contarDesafiosAnteriores).mockReset().mockResolvedValue(0);
   });
 
   it("redireciona quem não tem CLIENTE nem GESTORA/ADMIN, sem buscar dados do desafio", async () => {
@@ -369,6 +372,7 @@ describe("DesafiosClientePage — desafios anteriores", () => {
     vi.mocked(obterDesafioAtivoParaCliente).mockReset().mockResolvedValue(null);
     vi.mocked(obterFluxoEncerramento).mockReset().mockResolvedValue(null);
     vi.mocked(listarDesafiosAnteriores).mockReset().mockResolvedValue([]);
+    vi.mocked(contarDesafiosAnteriores).mockReset().mockResolvedValue(0);
   });
 
   it("mostra o pódio com link pro perfil, a própria cliente como Você e a posição dela", async () => {
@@ -420,6 +424,48 @@ describe("DesafiosClientePage — desafios anteriores", () => {
 
     render(await DesafiosClientePage());
 
-    expect(listarDesafiosAnteriores).toHaveBeenCalledWith("d9");
+    expect(listarDesafiosAnteriores).toHaveBeenCalledWith("d9", { limite: 1 });
+    expect(contarDesafiosAnteriores).toHaveBeenCalledWith("d9");
+  });
+});
+
+describe("DesafiosClientePage — só o último anterior + link pra todos", () => {
+  const ultimo = {
+    id: "d1",
+    titulo: "Corpo dos sonhos",
+    dataInicio: new Date(2026, 8, 1),
+    dataFim: new Date(2026, 8, 30),
+    participantes: 1,
+    minhaPosicao: null,
+    podio: [{ clienteId: "c1", nome: "Juliana", fotoUrl: null, posicao: 1, pontos: 30, voce: false }],
+  };
+
+  beforeEach(() => {
+    mockAuth.mockReset().mockResolvedValue({ user: { papeis: ["CLIENTE"] } });
+    vi.mocked(obterDesafioAtivoParaCliente).mockReset().mockResolvedValue(null);
+    vi.mocked(obterFluxoEncerramento).mockReset().mockResolvedValue(null);
+    vi.mocked(listarDesafiosAnteriores).mockReset().mockResolvedValue([ultimo]);
+    vi.mocked(contarDesafiosAnteriores).mockReset().mockResolvedValue(0);
+  });
+
+  it("busca só o último e mostra o link quando há mais de um", async () => {
+    vi.mocked(contarDesafiosAnteriores).mockResolvedValue(3);
+
+    render(await DesafiosClientePage());
+
+    expect(listarDesafiosAnteriores).toHaveBeenCalledWith(undefined, { limite: 1 });
+    expect(
+      screen.getByRole("link", { name: /ver todos os desafios anteriores/i }),
+    ).toHaveAttribute("href", "/cliente/desafios/anteriores");
+  });
+
+  it("não mostra o link quando só existe um desafio anterior", async () => {
+    vi.mocked(contarDesafiosAnteriores).mockResolvedValue(1);
+
+    render(await DesafiosClientePage());
+
+    expect(
+      screen.queryByRole("link", { name: /ver todos os desafios anteriores/i }),
+    ).not.toBeInTheDocument();
   });
 });

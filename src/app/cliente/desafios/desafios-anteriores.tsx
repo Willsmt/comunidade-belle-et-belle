@@ -6,17 +6,27 @@ import { Card, CardContent } from "@/components/ui/card";
 
 const MEDALHA: Record<number, string> = { 1: "🥇", 2: "🥈", 3: "🥉" };
 
-export function DesafiosAnteriores({ desafios }: { desafios: DesafioAnterior[] }) {
+export function DesafiosAnteriores({
+  desafios,
+  mostrarTitulo = true,
+  verTodos = false,
+}: {
+  desafios: DesafioAnterior[];
+  mostrarTitulo?: boolean;
+  verTodos?: boolean;
+}) {
   if (desafios.length === 0) {
     return null;
   }
 
   return (
     <section aria-label="Desafios anteriores" className="mt-8">
-      <h2 className="flex items-center gap-1.5 font-heading text-lg text-foreground">
-        <Trophy className="size-4 text-primary" />
-        Desafios anteriores
-      </h2>
+      {mostrarTitulo && (
+        <h2 className="flex items-center gap-1.5 font-heading text-lg text-foreground">
+          <Trophy className="size-4 text-primary" />
+          Desafios anteriores
+        </h2>
+      )}
 
       <ul className="mt-2 flex flex-col gap-4">
         {desafios.map((desafio) => (
@@ -71,6 +81,15 @@ export function DesafiosAnteriores({ desafios }: { desafios: DesafioAnterior[] }
           </li>
         ))}
       </ul>
+
+      {verTodos && (
+        <Link
+          href="/cliente/desafios/anteriores"
+          className="mt-3 inline-block text-sm font-medium text-primary hover:underline"
+        >
+          Ver todos os desafios anteriores
+        </Link>
+      )}
     </section>
   );
 }

@@ -17,6 +17,7 @@ vi.mock("@/lib/storage/comprovantes-item-desafio", () => ({
 }));
 
 import {
+  contarDesafiosAnteriores,
   listarDesafiosAnteriores,
   obterDesafioAtivoParaCliente,
   obterFluxoEncerramento,
@@ -383,5 +384,43 @@ describe("listarDesafiosAnteriores (Postgres real)", () => {
     expect(lista.map((desafio) => desafio.titulo)).toEqual(["Antigo"]);
     expect(lista[0].podio[0]).toMatchObject({ clienteId: eu.id, voce: true });
     expect(lista[0].minhaPosicao).toEqual({ posicao: 1, pontos: 40 });
+  });
+});
+
+describe("paginação dos desafios anteriores (Postgres real)", () => {
+  it("pagina do mais recente pro mais antigo e conta com o mesmo filtro", async () => {
+    const eu = await prisma.user.create({
+      data: { email: "eu@x.com", status: "ATIVO", name: "eu" },
+    });
+    mockAuth.mockResolvedValue({ user: { id: eu.id } });
+
+    const titulos = ["Jan", "Fev", "Mar"];
+    const desafios = [];
+    for (const [indice, titulo] of titulos.entries()) {
+      desafios.push(
+        await prisma.desafio.create({
+          data: {
+            titulo,
+            dataInicio: new Date(`2026-0${indice + 1}-01`),
+            dataFim: new Date(`2026-0${indice + 1}-28`),
+            ativo: false,
+          },
+        }),
+      );
+    }
+    await prisma.desafio.create({
+      data: { titulo: "Sem resultado", dataInicio: new Date("2026-04-01"), dataFim: new Date("2026-04-28"), ativo: false },
+    });
+    await prisma.resultadoDesafio.createMany({
+      data: desafios.map((desafio) => ({ desafioId: desafio.id, clienteId: eu.id, posicao: 1, pontos: 1 })),
+    });
+
+    const pagina1 = await listarDesafiosAnteriores(undefined, { limite: 2, pagina: 1 });
+    const pagina2 = await listarDesafiosAnteriores(undefined, { limite: 2, pagina: 2 });
+
+    expect(pagina1.map((d) => d.titulo)).toEqual(["Mar", "Fev"]);
+    expect(pagina2.map((d) => d.titulo)).toEqual(["Jan"]);
+    expect(await contarDesafiosAnteriores()).toBe(3);
+    expect(await contarDesafiosAnteriores(desafios[2].id)).toBe(2);
   });
 });
