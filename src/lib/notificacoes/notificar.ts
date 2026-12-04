@@ -65,24 +65,21 @@ export async function notificarAgrupado({
   if (atorId && atorId === destinatarioId) return;
   await emMelhorEsforco(tipo, async () => {
     exigirLinkInterno(link);
-    const chave = { destinatarioId_chaveAgrupamento: { destinatarioId, chaveAgrupamento } };
-    const existente = await prisma.notificacao.findUnique({
-      where: chave,
-      select: { lidaEm: true },
-    });
-    if (!existente) {
-      await prisma.notificacao.create({
-        data: { destinatarioId, tipo, link, atorId, chaveAgrupamento },
-      });
-      return;
-    }
-    await prisma.notificacao.update({
-      where: chave,
-      data:
-        existente.lidaEm === null
-          ? { quantidade: { increment: 1 }, atorId }
-          : { quantidade: 1, lidaEm: null, atorId },
-    });
+    // Sem ler antes de escrever, para curtidas simultâneas não se perderem:
+    // a já lida recomeça (contagem 0, não lida) e o upsert soma 1 ou cria com
+    // 1. Na transação, ninguém vê a contagem 0 e a segunda curtida espera a
+    // primeira na trava da linha.
+    await prisma.$transaction([
+      prisma.notificacao.updateMany({
+        where: { destinatarioId, chaveAgrupamento, lidaEm: { not: null } },
+        data: { quantidade: 0, lidaEm: null },
+      }),
+      prisma.notificacao.upsert({
+        where: { destinatarioId_chaveAgrupamento: { destinatarioId, chaveAgrupamento } },
+        create: { destinatarioId, tipo, link, atorId, chaveAgrupamento },
+        update: { quantidade: { increment: 1 }, atorId },
+      }),
+    ]);
   });
 }
 

@@ -4,19 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const {
   mockCreate,
   mockCreateMany,
-  mockFindUnique,
-  mockUpdate,
   mockUpdateMany,
+  mockUpsert,
   mockTransaction,
   mockUserFindMany,
 } = vi.hoisted(() => ({
   mockUpdateMany: vi.fn(),
+  mockUpsert: vi.fn(),
   mockTransaction: vi.fn(),
   mockUserFindMany: vi.fn(),
   mockCreate: vi.fn(),
   mockCreateMany: vi.fn(),
-  mockFindUnique: vi.fn(),
-  mockUpdate: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -25,9 +23,8 @@ vi.mock("@/lib/prisma", () => ({
     notificacao: {
       create: mockCreate,
       createMany: mockCreateMany,
-      findUnique: mockFindUnique,
-      update: mockUpdate,
       updateMany: mockUpdateMany,
+      upsert: mockUpsert,
     },
     $transaction: mockTransaction,
   },
@@ -45,7 +42,7 @@ import {
 let mockConsoleError: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
-  for (const m of [mockCreate, mockCreateMany, mockFindUnique, mockUpdate, mockUpdateMany, mockUserFindMany]) {
+  for (const m of [mockCreate, mockCreateMany, mockUpdateMany, mockUpsert, mockUserFindMany]) {
     m.mockReset().mockResolvedValue({});
   }
   mockTransaction.mockReset().mockImplementation((ops: unknown[]) => Promise.all(ops));
@@ -121,49 +118,48 @@ describe("notificarAgrupado", () => {
   const dados = {
     destinatarioId: "u1",
     tipo: "CURTIDA_NO_POST" as const,
-    link: "/feed#post-1",
+    link: "/feed/post-1",
     atorId: "u2",
     chaveAgrupamento: "curtida:post-1",
   };
-  const chave = { destinatarioId_chaveAgrupamento: { destinatarioId: "u1", chaveAgrupamento: "curtida:post-1" } };
 
-  it("cria quando ainda não existe", async () => {
-    mockFindUnique.mockResolvedValue(null);
+  it("sem ler antes: recomeça a já lida e faz upsert com increment, na mesma transação", async () => {
     await notificarAgrupado(dados);
-    expect(mockCreate).toHaveBeenCalledWith({
-      data: {
+
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(mockTransaction.mock.calls[0]![0]).toHaveLength(2);
+    expect(mockUpdateMany).toHaveBeenCalledWith({
+      where: { destinatarioId: "u1", chaveAgrupamento: "curtida:post-1", lidaEm: { not: null } },
+      data: { quantidade: 0, lidaEm: null },
+    });
+    expect(mockUpsert).toHaveBeenCalledWith({
+      where: { destinatarioId_chaveAgrupamento: { destinatarioId: "u1", chaveAgrupamento: "curtida:post-1" } },
+      create: {
         destinatarioId: "u1",
         tipo: "CURTIDA_NO_POST",
-        link: "/feed#post-1",
+        link: "/feed/post-1",
         atorId: "u2",
         chaveAgrupamento: "curtida:post-1",
       },
-    });
-    expect(mockUpdate).not.toHaveBeenCalled();
-  });
-
-  it("incrementa e troca o ator quando a existente não foi lida", async () => {
-    mockFindUnique.mockResolvedValue({ lidaEm: null });
-    await notificarAgrupado(dados);
-    expect(mockUpdate).toHaveBeenCalledWith({
-      where: chave,
-      data: { quantidade: { increment: 1 }, atorId: "u2" },
-    });
-  });
-
-  it("recomeça em 1 e volta a ficar não lida quando a existente já foi lida", async () => {
-    mockFindUnique.mockResolvedValue({ lidaEm: new Date() });
-    await notificarAgrupado(dados);
-    expect(mockUpdate).toHaveBeenCalledWith({
-      where: chave,
-      data: { quantidade: 1, lidaEm: null, atorId: "u2" },
+      update: { quantidade: { increment: 1 }, atorId: "u2" },
     });
   });
 
   it("não notifica a própria curtida", async () => {
     await notificarAgrupado({ ...dados, atorId: "u1" });
-    expect(mockFindUnique).not.toHaveBeenCalled();
-    expect(mockCreate).not.toHaveBeenCalled();
+    expect(mockTransaction).not.toHaveBeenCalled();
+  });
+
+  it("falha no banco vira log, sem derrubar quem chamou", async () => {
+    mockTransaction.mockRejectedValue(new Error("banco fora"));
+    await expect(notificarAgrupado(dados)).resolves.toBeUndefined();
+    expect(mockConsoleError).toHaveBeenCalled();
+  });
+
+  it("link externo vira log, sem escrever", async () => {
+    await notificarAgrupado({ ...dados, link: "https://fora.com" });
+    expect(mockTransaction).not.toHaveBeenCalled();
+    expect(mockConsoleError).toHaveBeenCalled();
   });
 });
 

@@ -331,6 +331,36 @@ describe("alternarCurtida (Postgres real)", () => {
   });
 });
 
+describe("curtidas simultâneas (Postgres real)", () => {
+  it("duas curtidas ao mesmo tempo deixam uma notificação com quantidade 2", async () => {
+    const autora = await criarUsuario("autora@x.com", "Autora");
+    const [ana, bia] = await Promise.all([
+      criarUsuario("ana@x.com", "Ana"),
+      criarUsuario("bia@x.com", "Bia"),
+    ]);
+    const post = await prisma.post.create({ data: { autorId: autora.id, texto: "post" } });
+    mockAuth
+      .mockResolvedValueOnce(sessaoDe(ana.id))
+      .mockResolvedValueOnce(sessaoDe(bia.id));
+
+    await Promise.all([
+      alternarCurtida(formDataPostId(post.id)),
+      alternarCurtida(formDataPostId(post.id)),
+    ]);
+
+    expect(await prisma.like.count({ where: { postId: post.id } })).toBe(2);
+    // Fora de uma requisição o agendarNotificacao roda na hora, sem esperar.
+    await vi.waitFor(async () => {
+      expect(
+        await prisma.notificacao.findMany({
+          where: { destinatarioId: autora.id },
+          select: { tipo: true, quantidade: true, lidaEm: true },
+        }),
+      ).toEqual([{ tipo: "CURTIDA_NO_POST", quantidade: 2, lidaEm: null }]);
+    });
+  });
+});
+
 describe("comentar e apagarComentario (Postgres real)", () => {
   it("cria o comentário real e o autor consegue apagar", async () => {
     const cliente = await criarUsuario("cliente@x.com", "Cliente X");
