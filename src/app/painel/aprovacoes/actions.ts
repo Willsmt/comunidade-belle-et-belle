@@ -12,9 +12,26 @@ import {
 } from "@/lib/desafios/conquistas";
 import { AppError, executarAction } from "@/lib/actions/executar-action";
 
+// Aprovar/rejeitar só vale para quem está na fila: conta PENDENTE que já
+// aceitou o termo (mesmo critério de listarPendentes).
+async function garantirContaNaFila(userId: string) {
+  const conta = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { status: true, consentimento: { select: { id: true } } },
+  });
+
+  if (!conta || conta.status !== "PENDENTE") {
+    throw new AppError("Essa conta não está mais aguardando aprovação.");
+  }
+  if (!conta.consentimento) {
+    throw new AppError("Esta conta ainda não aceitou o termo de consentimento.");
+  }
+}
+
 export async function aprovarConta(userId: string) {
   return executarAction(async () => {
     const session = await requererAcessoPainel();
+    await garantirContaNaFila(userId);
 
     await prisma.$transaction([
       prisma.user.update({
@@ -39,6 +56,7 @@ export async function aprovarConta(userId: string) {
 export async function rejeitarConta(userId: string) {
   return executarAction(async () => {
     await requererAcessoPainel();
+    await garantirContaNaFila(userId);
 
     await prisma.user.delete({ where: { id: userId } });
 

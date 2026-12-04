@@ -5,6 +5,7 @@ const {
   mockRequererAcesso,
   mockUpdate,
   mockDelete,
+  mockUserFindUnique,
   mockUpsert,
   mockTransaction,
   mockMarcacaoFindUniqueOrThrow,
@@ -18,6 +19,7 @@ const {
   mockRequererAcesso: vi.fn(),
   mockUpdate: vi.fn(),
   mockDelete: vi.fn(),
+  mockUserFindUnique: vi.fn(),
   mockUpsert: vi.fn(),
   mockTransaction: vi.fn(),
   mockMarcacaoFindUniqueOrThrow: vi.fn(),
@@ -70,7 +72,7 @@ beforeEach(() => {
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    user: { update: mockUpdate, delete: mockDelete },
+    user: { update: mockUpdate, delete: mockDelete, findUnique: mockUserFindUnique },
     usuarioPapel: { upsert: mockUpsert },
     marcacaoItem: {
       findUniqueOrThrow: mockMarcacaoFindUniqueOrThrow,
@@ -91,8 +93,71 @@ vi.mock("next/cache", () => ({ revalidatePath: mockRevalidatePath }));
 
 import { aprovarConta, rejeitarConta, aprovarMarcacaoItem, rejeitarMarcacaoItem } from "./actions";
 
+const CONTA_NA_FILA = { status: "PENDENTE", consentimento: { id: "consentimento-1" } };
+
+// Mesmas recusas para aprovar e rejeitar: só age sobre conta da fila.
+describe.each([
+  ["aprovarConta", aprovarConta],
+  ["rejeitarConta", rejeitarConta],
+] as const)("%s: só conta da fila (PENDENTE com termo aceito)", (_nome, acao) => {
+  beforeEach(() => {
+    mockRequererAcesso.mockReset().mockResolvedValue({ user: { id: "patty-1" } });
+    mockUserFindUnique.mockReset();
+    mockUpdate.mockReset();
+    mockUpsert.mockReset();
+    mockDelete.mockReset();
+    mockTransaction.mockReset();
+  });
+
+  function expectNadaEscrito() {
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockUpsert).not.toHaveBeenCalled();
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(mockTransaction).not.toHaveBeenCalled();
+  }
+
+  it("recusa conta PENDENTE que ainda não aceitou o termo", async () => {
+    mockUserFindUnique.mockResolvedValue({ status: "PENDENTE", consentimento: null });
+
+    await expect(acao("user-1")).rejects.toThrow(
+      "Esta conta ainda não aceitou o termo de consentimento.",
+    );
+    expect(mockUserFindUnique).toHaveBeenCalledWith({
+      where: { id: "user-1" },
+      select: { status: true, consentimento: { select: { id: true } } },
+    });
+    expectNadaEscrito();
+  });
+
+  it.each(["ATIVO", "SUSPENSO"])("recusa conta %s, mesmo com termo aceito", async (status) => {
+    mockUserFindUnique.mockResolvedValue({ status, consentimento: { id: "c1" } });
+
+    await expect(acao("user-1")).rejects.toThrow(
+      "Essa conta não está mais aguardando aprovação.",
+    );
+    expectNadaEscrito();
+  });
+
+  it("recusa conta inexistente", async () => {
+    mockUserFindUnique.mockResolvedValue(null);
+
+    await expect(acao("user-1")).rejects.toThrow(
+      "Essa conta não está mais aguardando aprovação.",
+    );
+    expectNadaEscrito();
+  });
+
+  it("não consulta a conta se o acesso ao painel for negado", async () => {
+    mockRequererAcesso.mockRejectedValue(new AppError("Acesso negado"));
+
+    await expect(acao("user-1")).rejects.toThrow("Acesso negado");
+    expect(mockUserFindUnique).not.toHaveBeenCalled();
+  });
+});
+
 describe("aprovarConta", () => {
   beforeEach(() => {
+    mockUserFindUnique.mockReset().mockResolvedValue(CONTA_NA_FILA);
     mockRequererAcesso.mockReset();
     mockUpdate.mockReset();
     mockUpsert.mockReset();
@@ -149,6 +214,7 @@ describe("aprovarConta", () => {
 
 describe("rejeitarConta", () => {
   beforeEach(() => {
+    mockUserFindUnique.mockReset().mockResolvedValue(CONTA_NA_FILA);
     mockRequererAcesso.mockReset();
     mockDelete.mockReset();
     mockRevalidatePath.mockReset();
