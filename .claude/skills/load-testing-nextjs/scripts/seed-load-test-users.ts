@@ -29,6 +29,7 @@
  * este seed criou (e-mails "loadtest*", títulos/nomes com PREFIXO).
  */
 import { PrismaClient } from "../../../../src/generated/prisma/client";
+import { VERSAO_TERMO_ATUAL } from "../../../../src/lib/consentimento/versao-termo";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 export const SEED_CONFIGURED = true;
@@ -133,7 +134,7 @@ async function criarUsuarioAtivo(
       emailVerified: new Date(),
       aprovadoEm: new Date(),
       papeis: { create: { papel } },
-      consentimento: { create: { versaoTermo: "loadtest" } },
+      consentimento: { create: { versaoTermo: VERSAO_TERMO_ATUAL } },
       sessions: {
         create: {
           sessionToken: tokenSessao(sufixoToken),
