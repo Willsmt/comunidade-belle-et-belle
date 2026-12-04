@@ -264,6 +264,33 @@ describe("DesafiosClientePage", () => {
     expect(screen.getByText("B")).toBeInTheDocument();
   });
 
+  it("no ranking final, empate divide a posição (1º, 1º, 3º)", async () => {
+    vi.mocked(obterDesafioAtivoParaCliente).mockResolvedValue(null);
+    vi.mocked(obterFluxoEncerramento).mockResolvedValue({
+      desafio: { id: "d1", titulo: "Glow Up" },
+      clienteId: "cliente-1",
+      avisoVisto: true,
+      reflexaoMudou: null,
+      reflexaoOrgulho: null,
+      reflexaoContinuar: null,
+      fotoAntesUrl: null,
+      fotoDepoisUrl: null,
+      rankingGeral: [
+        { clienteId: "cliente-2", nome: "Marina", pontos: 100, posicao: 1, fotoUrl: null },
+        { clienteId: "cliente-3", nome: "Bia", pontos: 100, posicao: 1, fotoUrl: null },
+        { clienteId: "cliente-1", nome: "Você", pontos: 90, posicao: 3, fotoUrl: null },
+      ],
+    } as never);
+
+    render(await DesafiosClientePage());
+
+    const secao = screen.getByLabelText("Ranking final");
+    const posicoes = within(secao)
+      .getAllByRole("listitem")
+      .map((linha) => linha.textContent?.match(/^(\d+)º/)?.[1]);
+    expect(posicoes).toEqual(["1", "1", "3"]);
+  });
+
   it("não mostra o aviso quando já foi visto, mas mostra fotos e reflexão salvas", async () => {
     vi.mocked(obterDesafioAtivoParaCliente).mockResolvedValue(null);
     vi.mocked(obterFluxoEncerramento).mockResolvedValue({

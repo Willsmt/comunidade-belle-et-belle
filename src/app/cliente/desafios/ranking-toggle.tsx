@@ -7,13 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AvatarPessoa } from "@/components/avatar-pessoa";
 import { cn } from "@/lib/utils";
-
-type LinhaRanking = {
-  clienteId: string;
-  nome: string;
-  pontos: number;
-  fotoUrl: string | null;
-};
+import type { LinhaRanking } from "./queries";
 
 export function RankingToggle({
   rankingSemanal,
@@ -59,7 +53,7 @@ export function RankingToggle({
           <p className="text-sm text-muted-foreground">Ninguém pontuou ainda.</p>
         ) : (
           <ol className="flex flex-col gap-1.5">
-            {ranking.map((linha, indice) => {
+            {ranking.map((linha) => {
               const voce = linha.clienteId === clienteId;
               return (
                 <li
@@ -71,7 +65,7 @@ export function RankingToggle({
                   )}
                 >
                   <span className="w-5 font-heading text-xs text-muted-foreground">
-                    {indice + 1}º
+                    {linha.posicao}º
                   </span>
                   <AvatarPessoa nome={linha.nome} fotoUrl={linha.fotoUrl} />
                   <span className="flex-1 font-medium">

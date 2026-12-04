@@ -116,14 +116,14 @@ describe("obterDesafioAtivoParaCliente (Postgres real)", () => {
     const resultado = await obterDesafioAtivoParaCliente();
 
     expect(resultado?.rankingGeral).toEqual([
-      { clienteId: clienteA.id, nome: "Cliente A", pontos: 10, fotoUrl: null },
-      { clienteId: clienteB.id, nome: "Cliente B", pontos: 5, fotoUrl: null },
+      { clienteId: clienteA.id, nome: "Cliente A", pontos: 10, posicao: 1, fotoUrl: null },
+      { clienteId: clienteB.id, nome: "Cliente B", pontos: 5, posicao: 2, fotoUrl: null },
     ]);
     expect(resultado?.rankingSemanal).toHaveLength(2);
     expect(resultado?.rankingSemanal).toEqual(
       expect.arrayContaining([
-        { clienteId: clienteA.id, nome: "Cliente A", pontos: 5, fotoUrl: null },
-        { clienteId: clienteB.id, nome: "Cliente B", pontos: 5, fotoUrl: null },
+        { clienteId: clienteA.id, nome: "Cliente A", pontos: 5, posicao: 1, fotoUrl: null },
+        { clienteId: clienteB.id, nome: "Cliente B", pontos: 5, posicao: 1, fotoUrl: null },
       ]),
     );
   });
@@ -245,7 +245,7 @@ describe("obterDesafioAtivoParaCliente — desafios surpresa (Postgres real)", (
     const resultado = await obterDesafioAtivoParaCliente();
 
     expect(resultado?.rankingGeral).toEqual([
-      { clienteId: clienteA.id, nome: "Cliente A", pontos: 50, fotoUrl: null },
+      { clienteId: clienteA.id, nome: "Cliente A", pontos: 50, posicao: 1, fotoUrl: null },
     ]);
     expect(resultado?.rankingSemanal).toEqual([]);
   });
@@ -307,8 +307,64 @@ describe("obterFluxoEncerramento (Postgres real)", () => {
     expect(resultado?.desafio.id).toBe(desafioRecente.id);
     expect(resultado?.avisoVisto).toBe(true);
     expect(resultado?.rankingGeral).toEqual([
-      { clienteId: clienteA.id, nome: "Cliente A", pontos: 10, fotoUrl: null },
+      { clienteId: clienteA.id, nome: "Cliente A", pontos: 10, posicao: 1, fotoUrl: null },
     ]);
+  });
+
+  it("usa o resultado congelado no encerramento em vez de recalcular, com empate dividindo a posição", async () => {
+    const clienteA = await prisma.user.create({
+      data: { email: "a7@x.com", status: "ATIVO", name: "Cliente A" },
+    });
+    const clienteB = await prisma.user.create({
+      data: { email: "b7@x.com", status: "ATIVO", name: "Cliente B" },
+    });
+    const clienteC = await prisma.user.create({
+      data: { email: "c7@x.com", status: "ATIVO", name: "Cliente C" },
+    });
+    mockAuth.mockResolvedValue({ user: { id: clienteC.id } });
+
+    const desafio = await prisma.desafio.create({
+      data: {
+        titulo: "Congelado",
+        dataInicio: new Date("2026-07-01"),
+        dataFim: new Date("2026-07-30"),
+        ativo: false,
+      },
+    });
+    const categoria = await prisma.categoriaDesafio.create({
+      data: { desafioId: desafio.id, nome: "Pele", cor: "#f5c" },
+    });
+    const item = await prisma.itemDesafio.create({
+      data: { categoriaId: categoria.id, descricao: "Água", pontos: 10 },
+    });
+    // Marcação validada depois do encerramento: o cálculo ao vivo daria 10
+    // pra C, mas o ranking final é o congelado.
+    await prisma.marcacaoItem.create({
+      data: { itemId: item.id, clienteId: clienteC.id, data: new Date("2026-07-05") },
+    });
+    await prisma.resultadoDesafio.createMany({
+      data: [
+        { desafioId: desafio.id, clienteId: clienteA.id, posicao: 1, pontos: 30 },
+        { desafioId: desafio.id, clienteId: clienteB.id, posicao: 1, pontos: 30 },
+        { desafioId: desafio.id, clienteId: clienteC.id, posicao: 3, pontos: 5 },
+      ],
+    });
+
+    const resultado = await obterFluxoEncerramento();
+
+    const linhas = resultado?.rankingGeral.map((linha) => [
+      linha.nome,
+      linha.posicao,
+      linha.pontos,
+    ]);
+    expect(linhas).toHaveLength(3);
+    expect(linhas?.slice(0, 2)).toEqual(
+      expect.arrayContaining([
+        ["Cliente A", 1, 30],
+        ["Cliente B", 1, 30],
+      ]),
+    );
+    expect(linhas?.[2]).toEqual(["Cliente C", 3, 5]);
   });
 });
 

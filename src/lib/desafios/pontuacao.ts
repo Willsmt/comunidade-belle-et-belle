@@ -48,7 +48,10 @@ export async function calcularPontuacao(
 }
 
 // Posição de competição: empate divide a posição e pula as seguintes (1, 1, 3).
-export function comPosicoes(pontuacao: readonly PontuacaoCliente[]): PontuacaoComPosicao[] {
+// Preserva os demais campos de cada linha (ex.: dados da pessoa no ranking).
+export function comPosicoes<T extends PontuacaoCliente>(
+  pontuacao: readonly T[],
+): (T & { posicao: number })[] {
   let posicaoAtual = 0;
   return pontuacao.map((linha, indice) => {
     if (indice === 0 || linha.pontos !== pontuacao[indice - 1].pontos) {

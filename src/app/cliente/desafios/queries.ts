@@ -4,7 +4,7 @@ import { obterDataDeHoje } from "@/lib/hoje";
 import { gerarUrlAssinada } from "@/lib/storage/jornada-desafio";
 import { gerarUrlAssinadaCacheavel as gerarUrlAssinadaPerfil } from "@/lib/storage/perfil";
 import { nomeParaExibicao } from "@/lib/nome-exibicao";
-import { calcularPontuacao } from "@/lib/desafios/pontuacao";
+import { calcularPontuacao, comPosicoes } from "@/lib/desafios/pontuacao";
 
 function calcularSemanaAtual(dataInicio: Date, hoje: Date) {
   const diffDias = Math.floor(
@@ -37,9 +37,33 @@ async function fotoUrlDePessoa(pessoa: PessoaComFoto) {
     : (pessoa.image ?? null);
 }
 
+type LinhaComPessoa = {
+  clienteId: string;
+  pontos: number;
+  posicao: number;
+  pessoa: PessoaComFoto & { name: string | null };
+};
+
+async function montarLinhasRanking(linhas: LinhaComPessoa[]) {
+  return Promise.all(
+    linhas.map(async ({ clienteId, pontos, posicao, pessoa }) => ({
+      clienteId,
+      nome: nomeParaExibicao(pessoa.name),
+      pontos,
+      posicao,
+      fotoUrl: await fotoUrlDePessoa(pessoa),
+    })),
+  );
+}
+
+export type LinhaRanking = Awaited<ReturnType<typeof montarLinhasRanking>>[number];
+
 // Pontos e ordem vêm da fonte oficial (calcularPontuacao); aqui só se
-// acrescentam nome e foto de quem aparece no ranking.
-async function calcularRanking(desafioId: string, periodo?: { inicio: Date; fim: Date }) {
+// acrescentam nome, foto e posição de competição (empate divide: 1, 1, 3).
+async function calcularRanking(
+  desafioId: string,
+  periodo?: { inicio: Date; fim: Date },
+): Promise<LinhaRanking[]> {
   const pontuacao = await calcularPontuacao(desafioId, periodo);
 
   if (pontuacao.length === 0) {
@@ -53,19 +77,36 @@ async function calcularRanking(desafioId: string, periodo?: { inicio: Date; fim:
   const pessoaPorId = new Map(pessoas.map((pessoa) => [pessoa.id, pessoa]));
 
   // Conta apagada entre as duas consultas: a linha sai do ranking em vez de
-  // aparecer sem dono.
+  // aparecer sem dono. Posições são calculadas depois, sem buraco.
   const linhasComPessoa = pontuacao.flatMap((linha) => {
     const pessoa = pessoaPorId.get(linha.clienteId);
     return pessoa ? [{ ...linha, pessoa }] : [];
   });
 
-  return Promise.all(
-    linhasComPessoa.map(async ({ clienteId, pontos, pessoa }) => ({
-      clienteId,
-      nome: nomeParaExibicao(pessoa.name),
-      pontos,
-      fotoUrl: await fotoUrlDePessoa(pessoa),
-    })),
+  return montarLinhasRanking(comPosicoes(linhasComPessoa));
+}
+
+// Ranking final de um desafio encerrado: o resultado congelado no
+// encerramento (mesma fonte do histórico, pódio e emblemas). Sem resultado
+// congelado (ninguém pontuou ou desafio anterior ao backfill), calcula na hora.
+async function obterRankingFinal(desafioId: string): Promise<LinhaRanking[]> {
+  const resultados = await prisma.resultadoDesafio.findMany({
+    where: { desafioId },
+    orderBy: [{ posicao: "asc" }, { clienteId: "asc" }],
+    select: {
+      clienteId: true,
+      posicao: true,
+      pontos: true,
+      cliente: { select: selecaoPessoaComFoto },
+    },
+  });
+
+  if (resultados.length === 0) {
+    return calcularRanking(desafioId);
+  }
+
+  return montarLinhasRanking(
+    resultados.map(({ cliente, ...linha }) => ({ ...linha, pessoa: cliente })),
   );
 }
 
@@ -163,7 +204,7 @@ export async function obterFluxoEncerramento() {
     prisma.jornadaDesafio.findUnique({
       where: { desafioId_clienteId: { desafioId: desafio.id, clienteId } },
     }),
-    calcularRanking(desafio.id),
+    obterRankingFinal(desafio.id),
   ]);
 
   const fotoAntesUrl = jornada?.fotoAntesChave

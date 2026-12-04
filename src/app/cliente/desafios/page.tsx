@@ -247,7 +247,7 @@ export default async function DesafiosClientePage() {
             <p className="text-sm text-muted-foreground">Ninguém pontuou nesse desafio.</p>
           ) : (
             <ol className="flex flex-col gap-1.5">
-              {rankingGeral.map((linha, indice) => {
+              {rankingGeral.map((linha) => {
                 const voce = linha.clienteId === clienteId;
                 return (
                   <li
@@ -259,7 +259,7 @@ export default async function DesafiosClientePage() {
                     }
                   >
                     <span className="w-5 font-heading text-xs text-muted-foreground">
-                      {indice + 1}º
+                      {linha.posicao}º
                     </span>
                     <AvatarPessoa nome={linha.nome} fotoUrl={linha.fotoUrl} />
                     <span className="flex-1 font-medium">
