@@ -491,6 +491,36 @@ describe("enviarFotoAntes", () => {
     mockRevalidatePath.mockReset();
   });
 
+  it("repassa a rotação escolhida no preview pro upload", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
+    mockDesafioFindFirst.mockResolvedValueOnce({ id: "d1" });
+    mockJornadaFindUnique.mockResolvedValue(null);
+    mockUploadFotoJornada.mockResolvedValue("jornada-desafio/cliente-1/nova.webp");
+    mockJornadaUpsert.mockResolvedValue({});
+    const formData = buildFormDataComArquivo(
+      "foto",
+      new File(["x"], "foto.png", { type: "image/png" }),
+    );
+    formData.set("rotacao", "90");
+
+    await enviarFotoAntes(formData);
+
+    expect(mockUploadFotoJornada).toHaveBeenCalledWith(expect.anything(), "cliente-1", 90);
+  });
+
+  it("rejeita rotação manipulada antes de buscar o desafio e sem upload", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
+    const formData = buildFormDataComArquivo(
+      "foto",
+      new File(["x"], "foto.png", { type: "image/png" }),
+    );
+    formData.set("rotacao", "x");
+
+    await expect(enviarFotoAntes(formData)).rejects.toThrow("Rotação de imagem inválida.");
+    expect(mockDesafioFindFirst).not.toHaveBeenCalled();
+    expect(mockUploadFotoJornada).not.toHaveBeenCalled();
+  });
+
   it("exige papel CLIENTE", async () => {
     mockRequererPapel.mockRejectedValue(new AppError("Acesso negado"));
 
@@ -597,6 +627,19 @@ describe("enviarFotoDepois", () => {
     mockJornadaUpsert.mockReset();
     mockUploadFotoJornada.mockReset();
     mockRevalidatePath.mockReset();
+  });
+
+  it("rejeita rotação manipulada antes de buscar o desafio e sem upload", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
+    const formData = buildFormDataComArquivo(
+      "foto",
+      new File(["x"], "foto.png", { type: "image/png" }),
+    );
+    formData.set("rotacao", "45");
+
+    await expect(enviarFotoDepois(formData)).rejects.toThrow("Rotação de imagem inválida.");
+    expect(mockDesafioFindFirst).not.toHaveBeenCalled();
+    expect(mockUploadFotoJornada).not.toHaveBeenCalled();
   });
 
   it("usa o desafio encerrado mais recente quando não há nenhum ativo", async () => {

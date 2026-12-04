@@ -7,6 +7,7 @@ import { obterDataDeHoje } from "@/lib/hoje";
 import { uploadComprovante } from "@/lib/storage/comprovantes-surpresa";
 import { uploadComprovanteItem } from "@/lib/storage/comprovantes-item-desafio";
 import { uploadFotoJornada } from "@/lib/storage/jornada-desafio";
+import { lerRotacao, type Rotacao } from "@/lib/storage/comprimir-imagem";
 import { apagarObjetoEmMelhorEsforco } from "@/lib/storage/objetos";
 import {
   verificarConquistasBonus,
@@ -154,6 +155,7 @@ async function enviarFotoJornada(
   clienteId: string,
   arquivo: FormDataEntryValue | null,
   campo: "fotoAntesChave" | "fotoDepoisChave",
+  rotacao: Rotacao = 0,
 ) {
   const desafio = await obterDesafioRelevante();
   if (!desafio) {
@@ -168,7 +170,7 @@ async function enviarFotoJornada(
     where: { desafioId_clienteId: { desafioId: desafio.id, clienteId } },
   });
 
-  const novaChave = await uploadFotoJornada(arquivo, clienteId);
+  const novaChave = await uploadFotoJornada(arquivo, clienteId, rotacao);
 
   try {
     await prisma.jornadaDesafio.upsert({
@@ -192,14 +194,16 @@ async function enviarFotoJornada(
 export async function enviarFotoAntes(formData: FormData) {
   return executarAction(async () => {
     const session = await requererPapel(["CLIENTE"]);
-    await enviarFotoJornada(session.user.id, formData.get("foto"), "fotoAntesChave");
+    const rotacao = lerRotacao(formData.get("rotacao"));
+    await enviarFotoJornada(session.user.id, formData.get("foto"), "fotoAntesChave", rotacao);
   });
 }
 
 export async function enviarFotoDepois(formData: FormData) {
   return executarAction(async () => {
     const session = await requererPapel(["CLIENTE"]);
-    await enviarFotoJornada(session.user.id, formData.get("foto"), "fotoDepoisChave");
+    const rotacao = lerRotacao(formData.get("rotacao"));
+    await enviarFotoJornada(session.user.id, formData.get("foto"), "fotoDepoisChave", rotacao);
   });
 }
 
