@@ -54,6 +54,10 @@ async function main() {
       }
 
       const classificacao = comPosicoes(await calcularPontuacao(desafio.id));
+      if (classificacao.length === 0) {
+        relatorio.push({ desafio: desafio.titulo, situacao: "sem participantes (nada a gravar)" });
+        continue;
+      }
       const campeas = classificacao.filter((l) => l.posicao === 1 && l.pontos > 0).map((l) => l.clienteId);
       const comEmblema = desafio.conquistas.map((c) => c.clienteId);
 
