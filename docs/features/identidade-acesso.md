@@ -120,6 +120,7 @@ Quando uma usuária aparece na tela de outra (ranking de desafios, parcerias e p
 - **Desafios**: `painel/aprovacoes` é uma tela compartilhada — a mesma fila de "pendências" mostra tanto contas quanto comprovações de item/desafio-surpresa (ver `desafios.md`). A aprovação de conta e a aprovação de comprovação são, tecnicamente, duas features diferentes compartilhando uma página.
 - **Todas as outras features**: dependem de `requererPapel`/`requererAcessoPainel`/`requererSessao` nas Server Actions e queries, de `requererAcessoPainelOuRedirecionar` nas leituras do painel, e de `podeAcessarAreaCliente`/`podeAcessarAreaParceria`/`podeAcessarPainel` nos layouts (navegação). Telas em que uma usuária vê outra usam `nomeParaExibicao`.
 - **Feed**: o campo `session.user.papeis` (populado aqui) decide quem pode moderar (`GESTORA`/`ADMIN`) e quem pode fixar um post no topo.
+- **Notificações**: `aceitarTermo` agenda `CONTA_AGUARDANDO_APROVACAO` para a gestão (contas `ATIVO` com `GESTORA`/`ADMIN`, via `notificarGestao`), com link para `/painel/aprovacoes` — ver [`notificacoes.md`](./notificacoes.md).
 
 ## Pegadinhas e dívidas técnicas
 

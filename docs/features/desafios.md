@@ -4,49 +4,59 @@
 
 É o "cartão de fidelidade gamificado" da comunidade: uma vez por edição (normalmente mensal), a gestora monta um desafio com categorias de itens (ex.: "Alimentação" → "Beber 2L de água"), cada item vale pontos e pode ser marcado todo dia (ou toda semana). Quem marca mais itens sobe no ranking — que tem duas visões, a semana atual e o desafio inteiro. Por cima disso existem bônus (fazer um combo de itens no mesmo dia, completar uma categoria inteira, bater um limiar diário de itens marcados) e "desafios surpresa" avulsos, que rendem pontos extras. Ao final, cada cliente registra uma foto de "antes" e "depois" e escreve uma reflexão, e pode baixar uma imagem pronta para postar nas redes comemorando a conquista. Vencer o ranking ou cumprir um bônus concede **emblemas** — badges colecionáveis que aparecem no perfil público de quem tiver essa visibilidade ligada.
 
+Quando a gestora encerra um desafio, a classificação final é **congelada** (como a foto do placar no apito final): depois disso, nada que aconteça muda quem ficou em que posição, a não ser que a gestora reabra o desafio. Esse placar congelado alimenta o ranking final que a cliente vê, o histórico de **desafios anteriores** (com o pódio de cada edição e a posição da própria cliente) e o relatório de resultado no painel. As clientes recebem uma notificação quando sai desafio novo e quando um desafio termina (ver [`notificacoes.md`](./notificacoes.md)).
+
 Alguns itens exigem **comprovação por foto** (ex.: "foto do prato saudável") — nesse caso a marcação fica pendente até a gestora aprovar manualmente, olhando a foto enviada, antes de contar pontos.
 
 ## Estrutura de arquivos
 
 | Arquivo | Papel |
 | --- | --- |
-| `src/app/cliente/desafios/page.tsx` | Tela única da cliente: desafio ativo (itens do dia, surpresas, ranking) **ou**, se não há desafio ativo, o fluxo de encerramento do último desafio (ranking final, fotos, reflexão, poster) |
+| `src/app/cliente/desafios/page.tsx` | Tela principal da cliente: desafio ativo (itens do dia, surpresas, ranking) **ou**, se não há desafio ativo, o fluxo de encerramento do último desafio (ranking final, fotos, reflexão, poster). Em todos os casos termina com o card do desafio anterior mais recente (`DesafiosAnteriores`), com link "Ver todos" quando há mais de um |
+| `src/app/cliente/desafios/anteriores/page.tsx` | `/cliente/desafios/anteriores`: todos os desafios encerrados com resultado congelado, 10 por página (`?pagina=N`) |
+| `src/app/cliente/desafios/desafios-anteriores.tsx` | Card de cada desafio anterior: título, período, pódio (posições 1 a 3, com "Você" destacado) e "Você ficou em Nº de M, com X pts" |
 | `src/app/cliente/desafios/actions.ts` | `alternarMarcacao`, `marcarItemComFoto`, `participarDesafioSurpresa`, `enviarFotoAntes`/`enviarFotoDepois`, `marcarAvisoEncerramentoVisto`, `salvarReflexao` |
-| `src/app/cliente/desafios/queries.ts` | `obterDesafioAtivoParaCliente`, `obterFluxoEncerramento` — inclui o cálculo de ranking (`calcularRanking`) |
-| `src/app/cliente/desafios/botao-marcar-item.tsx`, `formulario-marcar-item-com-foto.tsx`, `formulario-participar-surpresa.tsx`, `formulario-reflexao.tsx`, `fotos-jornada.tsx`, `ranking-toggle.tsx`, `botao-continuar-encerramento.tsx` | Componentes client de cada interação (fotos de antes/depois em `fotos-jornada.tsx` e fotos de comprovação em `painel/aprovacoes` e `painel/desafios/[desafioId]` são exibidas com `ImagemSensivel` — ver [`docs/architecture.md`](../architecture.md#exibindo-imagens-sensíveis-imagemsensivel)) |
+| `src/app/cliente/desafios/queries.ts` | `obterDesafioAtivoParaCliente`, `obterFluxoEncerramento`, `listarDesafiosAnteriores`, `contarDesafiosAnteriores`, `DESAFIOS_POR_PAGINA`; funções internas `calcularRanking` (ranking ao vivo, sobre `calcularPontuacao`) e `obterRankingFinal` (ranking congelado, com fallback) |
+| `src/app/cliente/desafios/botao-marcar-item.tsx`, `formulario-marcar-item-com-foto.tsx`, `formulario-participar-surpresa.tsx`, `formulario-reflexao.tsx`, `fotos-jornada.tsx`, `ranking-toggle.tsx`, `botao-continuar-encerramento.tsx` | Componentes client de cada interação (fotos de antes/depois em `fotos-jornada.tsx` e fotos de comprovação em `painel/aprovacoes` e `painel/desafios/[desafioId]` são exibidas com `ImagemSensivel` — ver [`docs/architecture.md`](../architecture.md#exibindo-imagens-sensíveis-imagemsensivel)). Os campos de foto têm prévia com botão "Girar" — ver [Prévia e rotação das fotos](#prévia-e-rotação-das-fotos) |
 | `src/app/cliente/desafios/poster/route.tsx` | Route handler que gera (via `next/og` + `sharp`) a imagem "cartão de comemoração" para download |
 | `src/app/painel/desafios/page.tsx`, `actions.ts`, `queries.ts` | Gestora cria/encerra/reabre edições de desafio |
 | `src/app/painel/desafios/[desafioId]/page.tsx`, `actions.ts`, `queries.ts` | Gestão de categorias, itens, regras de bônus e desafios surpresa de **uma** edição |
+| `src/app/painel/desafios/[desafioId]/resultado/page.tsx`, `queries.ts` | Relatório do resultado final de uma edição (`obterResultadoDesafio`), aberto pelo link "Ver resultado" de cada desafio encerrado em `/painel/desafios` |
 | `src/app/painel/desafios/emblemas/page.tsx`, `actions.ts`, `queries.ts` | Catálogo de `Emblema` (nome, ícone, descrição) |
 | `src/app/painel/aprovacoes/*` | Fila de aprovação **compartilhada** com identidade & acesso — aqui trata comprovações de item (`aprovarMarcacaoItem`/`rejeitarMarcacaoItem`) e de desafio surpresa (reusa `aprovarParticipacao`/`rejeitarParticipacao` de `painel/desafios/[desafioId]/actions.ts`). Comprovação de desafio **encerrado** aparece com o badge "Desafio encerrado", sem botão Aprovar, e o botão de rejeitar vira "Descartar"; ver [`docs/features/identidade-acesso.md`](./identidade-acesso.md#integração-com-outras-features) |
-| `src/lib/desafios/conquistas.ts` | Cálculo de ranking para premiação e verificação/concessão de `Conquista` (bônus, ranking semanal, ranking geral) |
+| `src/lib/desafios/pontuacao.ts` | **Fonte oficial da pontuação**: `calcularPontuacao(desafioId, periodo?)` e `comPosicoes(linhas)` — usada pelos emblemas de ranking, pelo resultado congelado, pelo ranking da cliente e pelo script de backfill |
+| `src/lib/desafios/conquistas.ts` | Verificação/concessão de `Conquista` (bônus, ranking semanal, ranking geral); os rankings vêm de `calcularPontuacao` |
+| `src/lib/desafios/desafio-encerrado.ts` | `MENSAGEM_APROVAR_DESAFIO_ENCERRADO` — mensagem do `AppError` ao tentar aprovar comprovação de desafio encerrado |
+| `scripts/backfill-resultados-desafio.ts` | Script de manutenção que congela o `ResultadoDesafio` dos desafios encerrados antes de esse model existir — ver [Backfill do resultado congelado](#backfill-do-resultado-congelado) |
 | `src/lib/emblemas/icones.ts` | Catálogo fixo de ícones (Lucide) disponíveis para um `Emblema` |
 | `src/lib/storage/comprovantes-item-desafio.ts`, `comprovantes-surpresa.ts`, `jornada-desafio.ts` | Upload/validação/compressão/delete das fotos de cada um dos três fluxos de foto (comprovação de item, comprovação de surpresa, jornada antes/depois) — três módulos praticamente idênticos, só a pasta de destino no R2 muda |
 
 ## Models envolvidos
 
-Ver [`../database.md`](../database.md#desafios--ver-docsfeaturesdesafiosmd) para os campos completos: `Desafio`, `CategoriaDesafio`, `ItemDesafio`, `MarcacaoItem`, `RegraBonus`, `DesafioSurpresa`, `ParticipacaoSurpresa`, `Emblema`, `Conquista`, `JornadaDesafio`.
+Ver [`../database.md`](../database.md#desafios--ver-docsfeaturesdesafiosmd) para os campos completos: `Desafio`, `CategoriaDesafio`, `ItemDesafio`, `MarcacaoItem`, `RegraBonus`, `DesafioSurpresa`, `ParticipacaoSurpresa`, `Emblema`, `Conquista`, `JornadaDesafio`, `ResultadoDesafio`. As notificações disparadas por esta feature gravam em `Notificacao` (ver [`notificacoes.md`](./notificacoes.md)).
 
 ## Rotas e Server Actions
 
 | Action | O que faz | Gate | Models |
 | --- | --- | --- | --- |
-| `criarDesafio` (`painel/desafios/actions.ts`) | Cria uma nova edição; recusa se já existir um `Desafio.ativo` | `requererAcessoPainel()` | `Desafio` |
-| `encerrarDesafio(id)` | `ativo:false` + congela o `ResultadoDesafio` (posição e pontos) na mesma transação + roda a verificação final de conquistas de ranking (semanal e geral). Na transição ativo → encerrado avisa as clientes ativas com **uma** `DESAFIO_ENCERRADO` por desafio (`chaveAgrupamento` `desafio-encerrado:<id>`, via `notificarClientesAtivasPorChave`): reencerrar depois de reabrir reaviva a mesma notificação (não lida, sobe pro topo) e só cria para quem ainda não tinha | `requererAcessoPainel()` | `Desafio`, `ResultadoDesafio`, `Conquista`, `Notificacao` |
+| `criarDesafio` (`painel/desafios/actions.ts`) | Cria uma nova edição; recusa se já existir um `Desafio.ativo`. Agenda `NOVO_DESAFIO` para as clientes ativas (`notificarClientesAtivas`) | `requererAcessoPainel()` | `Desafio`, `Notificacao` |
+| `encerrarDesafio(id)` | `ativo:false` + congela o `ResultadoDesafio` na mesma transação (posição e pontos calculados antes por `comPosicoes(await calcularPontuacao(id))`; a transação apaga as linhas antigas do desafio e grava as novas) + roda a verificação final de conquistas de ranking (semanal e geral). Na transição ativo → encerrado avisa as clientes ativas com **uma** `DESAFIO_ENCERRADO` por desafio (`chaveAgrupamento` `desafio-encerrado:<id>`, via `notificarClientesAtivasPorChave`): reencerrar depois de reabrir reaviva a mesma notificação (não lida, sobe pro topo) e só cria para quem ainda não tinha | `requererAcessoPainel()` | `Desafio`, `ResultadoDesafio`, `Conquista`, `Notificacao` |
 | `reabrirDesafio(id)` | Volta `ativo:true`, apaga o `ResultadoDesafio` e zera `JornadaDesafio.avisoEncerramentoVisto` do desafio (o card "O desafio terminou!" volta no próximo encerramento), tudo numa transação; recusa se **outro** desafio já estiver ativo | `requererAcessoPainel()` | `Desafio`, `ResultadoDesafio`, `JornadaDesafio` |
 | `criarCategoria`/`removerCategoria` | CRUD de `CategoriaDesafio` (remover é cascade: leva itens e marcações; os comprovantes dessas marcações são listados antes do `delete` e apagados do R2 depois) | `requererAcessoPainel()` | `CategoriaDesafio` |
 | `criarItem`/`removerItem`/`alternarExigeFoto` | CRUD de `ItemDesafio`, incluindo ligar/desligar a exigência de foto (`removerItem` lista os comprovantes das marcações do item antes do `delete` e apaga do R2 depois) | `requererAcessoPainel()` | `ItemDesafio` |
 | `criarRegraLimiar`/`criarRegraCombo`/`criarRegraCategoriaCompleta`/`removerRegraBonus` | CRUD de `RegraBonus`, um construtor por `TipoBonus` | `requererAcessoPainel()` | `RegraBonus` |
-| `criarDesafioSurpresa`/`removerDesafioSurpresa` | CRUD de `DesafioSurpresa` (`removerDesafioSurpresa` lista os comprovantes das participações antes do `delete` e apaga do R2 depois) | `requererAcessoPainel()` | `DesafioSurpresa` |
-| `aprovarParticipacao`/`rejeitarParticipacao` | Aprova (`validado:true` e `fotoChave: null` na mesma escrita, um `updateMany` com `desafioSurpresa.desafio.ativo: true` no `where`, depois apaga a foto do R2) ou rejeita (apaga a `ParticipacaoSurpresa` inteira e depois a foto) uma participação em desafio surpresa. Desafio encerrado: aprovar falha com `AppError("Este desafio já foi encerrado. Reabra o desafio para aprovar.")`; rejeitar continua permitido (é o "Descartar" da fila), mas não envia `FOTO_DESAFIO_REJEITADA` | `requererAcessoPainel()` | `ParticipacaoSurpresa` |
+| `criarDesafioSurpresa`/`removerDesafioSurpresa` | CRUD de `DesafioSurpresa` (`criarDesafioSurpresa` agenda `NOVO_DESAFIO` para as clientes ativas; `removerDesafioSurpresa` lista os comprovantes das participações antes do `delete` e apaga do R2 depois) | `requererAcessoPainel()` | `DesafioSurpresa` |
+| `aprovarParticipacao`/`rejeitarParticipacao` | Aprova (`validado:true` e `fotoChave: null` na mesma escrita, um `updateMany` com `desafioSurpresa.desafio.ativo: true` no `where`, depois apaga a foto do R2) ou rejeita (apaga a `ParticipacaoSurpresa` inteira e depois a foto) uma participação em desafio surpresa. Desafio encerrado: aprovar falha com `AppError("Este desafio já foi encerrado. Reabra o desafio para aprovar.")`; rejeitar continua permitido (é o "Descartar" da fila), mas não envia `FOTO_DESAFIO_REJEITADA`. Com desafio ativo, aprovar agenda `FOTO_DESAFIO_APROVADA` e rejeitar agenda `FOTO_DESAFIO_REJEITADA` para a cliente | `requererAcessoPainel()` | `ParticipacaoSurpresa`, `Notificacao` |
 | `criarEmblema`/`removerEmblema` (`emblemas/actions.ts`) | CRUD do catálogo de emblemas; remover um emblema já concedido é bloqueado (violação de FK tratada explicitamente) | `requererAcessoPainel()` | `Emblema` |
-| `aprovarMarcacaoItem`/`rejeitarMarcacaoItem` (`painel/aprovacoes/actions.ts`) | Aprova (`validado:true` e `fotoChave: null` na mesma escrita, um `updateMany` com `validado: false` e `item.categoria.desafio.ativo: true` no `where`, depois apaga a foto do R2 e roda verificação de conquistas) ou rejeita (apaga a `MarcacaoItem` inteira e depois a foto) uma marcação pendente de comprovação. Desafio encerrado: aprovar falha com o mesmo `AppError` (o resultado já está congelado; para aprovar, reabrir o desafio); rejeitar continua permitido, sem `FOTO_DESAFIO_REJEITADA` (o aviso convida a reenviar, o que não dá mais) | `requererAcessoPainel()` | `MarcacaoItem`, `Conquista` |
+| `aprovarMarcacaoItem`/`rejeitarMarcacaoItem` (`painel/aprovacoes/actions.ts`) | Aprova (`validado:true` e `fotoChave: null` na mesma escrita, um `updateMany` com `validado: false` e `item.categoria.desafio.ativo: true` no `where`, depois apaga a foto do R2 e roda verificação de conquistas) ou rejeita (apaga a `MarcacaoItem` inteira e depois a foto) uma marcação pendente de comprovação. Desafio encerrado: aprovar falha com o mesmo `AppError` (o resultado já está congelado; para aprovar, reabrir o desafio); rejeitar continua permitido, sem `FOTO_DESAFIO_REJEITADA` (o aviso convida a reenviar, o que não dá mais). Com desafio ativo, aprovar agenda `FOTO_DESAFIO_APROVADA` e rejeitar agenda `FOTO_DESAFIO_REJEITADA` | `requererAcessoPainel()` | `MarcacaoItem`, `Conquista`, `Notificacao` |
 | `alternarMarcacao(itemId)` | Toggle de marcação para item **sem** foto; ao marcar, roda verificação de bônus/ranking na hora | `requererPapel(["CLIENTE"])` | `MarcacaoItem`, `Conquista` |
-| `marcarItemComFoto(itemId, formData)` | Cria a marcação **pendente** (`validado:false`) para item que exige foto; não roda verificação de bônus até ser aprovada. Se o `create` falhar depois do upload, apaga a foto recém-enviada e relança o erro | `requererPapel(["CLIENTE"])` | `MarcacaoItem` |
-| `participarDesafioSurpresa(id, formData)` | Participa de um desafio surpresa; se `exigeComprovacao`, sobe o comprovante e cria já com `validado:false`; se o `create` falhar, apaga o comprovante recém-enviado e relança o erro | `requererPapel(["CLIENTE"])` | `ParticipacaoSurpresa` |
-| `enviarFotoAntes`/`enviarFotoDepois` | Upsert de `JornadaDesafio` (via função interna `enviarFotoJornada`), substituindo a foto anterior (se houver): sobe a nova → `upsert` → só então apaga a antiga. Se o `upsert` falhar, apaga a nova e mantém a antiga | `requererPapel(["CLIENTE"])` | `JornadaDesafio` |
+| `marcarItemComFoto(itemId, formData)` | Cria a marcação **pendente** (`validado:false`) para item que exige foto; não roda verificação de bônus até ser aprovada. Aplica a rotação escolhida na prévia (`lerRotacao`). Se o `create` falhar depois do upload, apaga a foto recém-enviada e relança o erro. Depois agenda `FOTO_AGUARDANDO_APROVACAO` para a gestão | `requererPapel(["CLIENTE"])` | `MarcacaoItem` |
+| `participarDesafioSurpresa(id, formData)` | Participa de um desafio surpresa; se `exigeComprovacao`, sobe o comprovante (com a rotação de `lerRotacao`). Com ou sem foto, a participação é criada com `validado:false` (default do schema) e fica pendente de aprovação; se o `create` falhar, apaga o comprovante recém-enviado e relança o erro. Depois do `create`, agenda `FOTO_AGUARDANDO_APROVACAO` para a gestão | `requererPapel(["CLIENTE"])` | `ParticipacaoSurpresa` |
+| `enviarFotoAntes`/`enviarFotoDepois` | Lê a rotação (`lerRotacao`) e faz upsert de `JornadaDesafio` (via função interna `enviarFotoJornada`), substituindo a foto anterior (se houver): sobe a nova → `upsert` → só então apaga a antiga. Se o `upsert` falhar, apaga a nova e mantém a antiga | `requererPapel(["CLIENTE"])` | `JornadaDesafio` |
 | `salvarReflexao` | Upsert das 3 reflexões finais em `JornadaDesafio` | `requererPapel(["CLIENTE"])` | `JornadaDesafio` |
 | `marcarAvisoEncerramentoVisto` | Marca que a cliente já viu o card de "o desafio terminou" | `requererPapel(["CLIENTE"])` | `JornadaDesafio` |
+| `GET /cliente/desafios/anteriores?pagina=N` | Histórico paginado de desafios anteriores (ver [Histórico de desafios anteriores](#histórico-de-desafios-anteriores)) | `podeAcessarDesafiosCliente` no `page.tsx` (`redirect("/")` se negado) + `auth()` nas queries | `Desafio`, `ResultadoDesafio`, `User`, `Perfil` |
+| `GET /painel/desafios/[desafioId]/resultado` | Relatório do resultado final (ver [Relatório de resultado no painel](#relatório-de-resultado-no-painel)) | `requererAcessoPainelOuRedirecionar()` no `page.tsx` | `Desafio`, `ResultadoDesafio`, `Conquista`, `MarcacaoItem`, `ParticipacaoSurpresa` |
 | `GET /cliente/desafios/poster` | Gera um PNG (via `next/og`) com fotos antes/depois, emblemas conquistados e reflexão do **último desafio encerrado** da cliente logada | Sessão via `auth()` (401 se ausente) | leitura de `Desafio`, `JornadaDesafio`, `Conquista` |
 
 **Leituras do painel.** `/painel/desafios`, `/painel/desafios/[desafioId]`, `/painel/desafios/emblemas` e `/painel/aprovacoes` chamam `requererAcessoPainelOuRedirecionar()` no início do `page.tsx` e de cada função de leitura (`listarDesafios`, `obterDesafioComCategorias`, `listarEmblemas`, `listarPendentes`, `listarComprovacoesPendentes`): conta não `ATIVO` ou sem papel `GESTORA`/`ADMIN` é redirecionada para `/` antes de qualquer consulta. Ver [`docs/architecture.md`](../architecture.md#gates-de-acesso).
@@ -66,12 +76,15 @@ flowchart TD
     F -- rejeita --> G[Marcação apagada, cliente pode marcar de novo]
     B --> H[Cliente participa de desafios surpresa]
     H --> I{Surpresa exige comprovação?}
-    I -- não --> J[ParticipacaoSurpresa validado=true direto]
-    I -- sim --> K[validado=false, pendente]
+    I -- não --> J[Sem foto: validado=false, pendente]
+    I -- sim --> K[Com foto: validado=false, pendente]
+    J --> L
     K --> L[Gestora aprova/rejeita em /painel/desafios/id ou /painel/aprovacoes]
     A --> M[Gestora: encerrarDesafio]
-    M --> N[Concede Conquistas de ranking semanal/geral pendentes]
+    M --> R[Congela ResultadoDesafio + avisa clientes: DESAFIO_ENCERRADO]
+    R --> N[Concede Conquistas de ranking semanal/geral pendentes]
     N --> O[Cliente: envia fotos antes/depois + reflexão final]
+    R --> H2[Histórico de desafios anteriores + relatório no painel]
     O --> P[Cliente: baixa poster de comemoração]
 ```
 
@@ -89,12 +102,125 @@ Não existe um estado "rejeitada" persistido — rejeitar sempre apaga o registr
 
 ### Cálculo de pontos e ranking
 
-`src/lib/desafios/conquistas.ts` e a função privada `calcularRanking` em `cliente/desafios/queries.ts` fazem, cada uma à sua maneira, a mesma soma: pontos de `MarcacaoItem` com `validado:true` (join até `ItemDesafio.pontos`) + pontos de `ParticipacaoSurpresa` com `validado:true` (via `DesafioSurpresa.pontos`) — **bônus de `RegraBonus` não entram na soma do ranking**, eles só concedem uma `Conquista` avulsa (um emblema), não pontos adicionais ao placar.
+**Em linguagem simples:** existe uma única "calculadora oficial" de pontos do desafio. O ranking que a cliente vê, os emblemas de campeã (semanal e geral), o placar congelado no encerramento e o script de correção de dados antigos usam todos a mesma conta, então nunca discordam entre si. Empate divide a posição: duas clientes com a mesma pontuação no topo ficam ambas em 1º, e a próxima fica em 3º.
 
-- **Ranking semanal**: filtra `MarcacaoItem.data` na janela da semana atual (calculada a partir de `Desafio.dataInicio`, semanas de 7 dias corridos desde o início — não desde domingo). Desafios surpresa **não entram no ranking semanal** — o comentário no próprio código (`queries.ts:43-44`) admite que "desafios surpresa não têm data/semana própria no schema", então só contam para o ranking geral.
-- **Ranking geral**: soma tudo, sem filtro de data.
-- Cada linha do ranking busca a foto de perfil da cliente via `gerarUrlAssinadaPerfil` (alias de `gerarUrlAssinadaCacheavel` de `src/lib/storage/perfil.ts`, URL estável durante a hora cheia; ver [`docs/architecture.md`](../architecture.md#dois-tipos-de-url-assinada-efêmera-vs-cacheável)), com fallback pra `User.image` (foto do Google) — uma chamada de assinatura de URL por cliente distinta no ranking, dentro de um `Promise.all`.
-- O nome de cada linha do ranking vem de `nomeParaExibicao(cliente.name)` (`src/lib/nome-exibicao.ts`): sem nome cadastrado, aparece `"Membra da comunidade"`. A seleção de cliente em `calcularRanking` (`selecaoCliente`) traz só `id`, `name`, `image` e `perfil.fotoChave` — o ranking é visto por outras clientes, então o e-mail não é lido. Ver [`docs/architecture.md`](../architecture.md#nome-exibido-para-outra-usuária-nomeparaexibicao).
+`calcularPontuacao(desafioId, periodo?)` (`src/lib/desafios/pontuacao.ts`) soma:
+
+| Origem | Entra quando | Pontos |
+| --- | --- | --- |
+| `MarcacaoItem` com `validado: true` de itens do desafio | Sempre; com `periodo`, só marcações com `data` dentro dele | `ItemDesafio.pontos` |
+| `ParticipacaoSurpresa` com `validado: true` de surpresas do desafio | **Só sem `periodo`** (ranking geral): desafio surpresa não tem data/semana própria no schema | `DesafioSurpresa.pontos` |
+
+Bônus de `RegraBonus` **não** entram na soma: eles só concedem uma `Conquista` avulsa (um emblema), não pontos no placar. O resultado é uma lista `{ clienteId, pontos }` só de quem tem pontos registrados, ordenada por pontos decrescentes e, no empate, por `clienteId` (ordem determinística entre execuções).
+
+`comPosicoes(linhas)` acrescenta a **posição de competição**: a posição só avança quando a pontuação muda, e pula as seguintes (`1, 1, 3`). Os demais campos de cada linha são preservados, então dá para aplicar em linhas que já carregam dados da pessoa.
+
+Quem usa:
+
+| Uso | Onde | Como |
+| --- | --- | --- |
+| Ranking semanal e geral ao vivo (desafio ativo) | `calcularRanking` em `src/app/cliente/desafios/queries.ts` | `calcularPontuacao` → busca as pessoas (`User` + `Perfil.fotoChave`) → descarta linha de conta que não existe mais (conta apagada entre as duas consultas) → `comPosicoes` (as posições são calculadas **depois** do descarte, sem buraco) → nome e foto |
+| Ranking final (desafio encerrado) | `obterRankingFinal` (mesmo arquivo) | Lê o `ResultadoDesafio` congelado; sem linhas congeladas (ninguém pontuou, ou desafio encerrado antes do backfill), cai para `calcularRanking` |
+| Emblema de ranking semanal | `verificarConquistasRankingSemanal` (`src/lib/desafios/conquistas.ts`) | `calcularPontuacao(desafioId, { inicio, fim })` da semana |
+| Emblema de ranking geral (campeã) | `verificarConquistaRankingGeral` | `calcularPontuacao(desafioId)` — inclui os desafios surpresa validados |
+| Resultado congelado | `encerrarDesafio` | `comPosicoes(await calcularPontuacao(id))` |
+| Backfill | `scripts/backfill-resultados-desafio.ts` | Mesmo cálculo de `encerrarDesafio` |
+
+- **Ranking semanal**: janela da semana atual calculada a partir de `Desafio.dataInicio`, em semanas de 7 dias corridos desde o início (não desde domingo).
+- **Ranking geral**: soma tudo, sem filtro de data, incluindo desafios surpresa.
+- Cada linha exibida tem `posicao`, e `ranking-toggle.tsx` mostra essa posição (`Nº`) em vez do índice da lista, então empatadas aparecem com o mesmo número.
+- A foto de cada linha vem de `gerarUrlAssinadaPerfil` (alias de `gerarUrlAssinadaCacheavel` de `src/lib/storage/perfil.ts`, URL estável durante a hora cheia; ver [`docs/architecture.md`](../architecture.md#dois-tipos-de-url-assinada-efêmera-vs-cacheável)), com fallback pra `User.image` (foto do Google) — uma assinatura por cliente distinta, dentro de um `Promise.all`.
+- O nome de cada linha vem de `nomeParaExibicao(name)` (`src/lib/nome-exibicao.ts`), montado em `montarLinhasRanking`: sem nome cadastrado, aparece `"Membra da comunidade"`. A seleção de pessoa (`selecaoPessoaComFoto`) traz só `id`, `name`, `image` e `perfil.fotoChave` — o ranking é visto por outras clientes, então o e-mail não é lido. Ver [`docs/architecture.md`](../architecture.md#nome-exibido-para-outra-usuária-nomeparaexibicao).
+
+### Resultado congelado (`ResultadoDesafio`)
+
+**Em linguagem simples:** no apito final, o placar é fotografado e guardado. A partir daí, o ranking final, o histórico e o relatório da gestora olham essa foto, não a conta ao vivo, e uma aprovação de comprovação atrasada não muda mais o resultado (por isso o painel não deixa aprovar comprovação de desafio encerrado, só descartar).
+
+| Momento | O que acontece com `ResultadoDesafio` |
+| --- | --- |
+| `encerrarDesafio` | Numa `$transaction`: `desafio.update({ ativo: false })`, `deleteMany` das linhas do desafio e `createMany` da classificação (`clienteId`, `pontos`, `posicao`). Encerrar de novo um desafio já encerrado recalcula e regrava |
+| `reabrirDesafio` | Na mesma `$transaction` que volta `ativo: true`, apaga as linhas do desafio (e zera `JornadaDesafio.avisoEncerramentoVisto`). O próximo encerramento congela de novo |
+| Desafio sem ninguém pontuando | `createMany` com lista vazia: o desafio fica sem linhas e **não** aparece no histórico de anteriores |
+
+Quem lê: `obterRankingFinal` (fluxo de encerramento da cliente, com fallback para o cálculo ao vivo), `listarDesafiosAnteriores`/`contarDesafiosAnteriores` (histórico, sem fallback: só desafios com linhas congeladas) e `obterResultadoDesafio` (relatório do painel).
+
+```mermaid
+sequenceDiagram
+    participant G as Gestora
+    participant E as encerrarDesafio
+    participant P as pontuacao.ts
+    participant DB as Banco
+    participant N as agendarNotificacao
+
+    G->>E: Encerrar
+    E->>DB: lê ativo (estado anterior)
+    E->>P: calcularPontuacao(id) + comPosicoes
+    E->>DB: $transaction [ativo=false, deleteMany ResultadoDesafio, createMany ResultadoDesafio]
+    E->>DB: verificarConquistasRankingSemanal / verificarConquistaRankingGeral
+    opt estava ativo
+        E->>N: DESAFIO_ENCERRADO (chave desafio-encerrado:id)
+    end
+```
+
+### Backfill do resultado congelado
+
+Desafios encerrados antes da existência de `ResultadoDesafio` não têm classificação congelada. `scripts/backfill-resultados-desafio.ts` grava essas linhas com o mesmo cálculo de `encerrarDesafio`:
+
+| Aspecto | Comportamento |
+| --- | --- |
+| Banco alvo | O `DATABASE_URL` carregado por `import "dotenv/config"` (ou seja, o `.env`, não o `.env.local`). O script imprime `Banco: <nome> @ <host>` antes de tudo |
+| Modo padrão | **Simulação**: nada é gravado, só o relatório |
+| Gravar | `--aplicar --host=<host do DATABASE_URL>`; se `--host` não conferir com o host do `DATABASE_URL`, aborta antes de qualquer consulta |
+| Quais desafios | Todos com `ativo: false`, por `dataFim` crescente |
+| Já congelado | Pulado ("já congelado (pulado)") |
+| Ninguém pontuou | Relatado como "sem participantes (nada a gravar)", sem escrita |
+| Demais | "seria gravado"/"gravado", com nº de participantes, campeã(s) pelo cálculo, quem tem o emblema `RANKING_GERAL` e a coluna `divergencia` ("SIM", "não" ou "sem emblema configurado") |
+| `Conquista` | **Nunca** é alterada: divergências de emblema são só relatadas, para a gestão decidir |
+| Escrita | Por desafio, `$transaction` com `deleteMany` + `createMany` de `ResultadoDesafio` |
+
+O script importa `@/lib/prisma` e `@/lib/desafios/pontuacao`, então precisa de um executor de TypeScript que resolva o alias `@/` do `tsconfig.json`. Rode primeiro em simulação, confira o banco impresso e o relatório, e só então repita com `--aplicar --host=...`.
+
+### Histórico de desafios anteriores
+
+**Em linguagem simples:** na tela de desafios, abaixo do conteúdo principal, aparece o último desafio que já terminou, com o pódio (1º, 2º e 3º) e a posição da cliente. Um link leva à página com todos os desafios anteriores.
+
+`listarDesafiosAnteriores(excluirDesafioId?, { limite = 10, pagina = 1 })` (`src/app/cliente/desafios/queries.ts`):
+
+- Considera só desafios `ativo: false` **com pelo menos uma linha de `ResultadoDesafio`** (`resultados: { some: {} }`), ordenados por `dataFim` desc e `id` desc. Nunca recalcula: lê o resultado congelado.
+- Para cada desafio devolve `titulo`, `dataInicio`, `dataFim`, `participantes` (número de linhas congeladas), `podio` (linhas com `posicao <= 3`, então empatadas entram todas) e `minhaPosicao` (`{ posicao, pontos }` da cliente logada, ou `null` se ela não pontuou).
+- Cada pessoa do pódio tem nome via `nomeParaExibicao`, foto via URL cacheável (fallback para `User.image`) e `voce: true` quando é a cliente logada (o card mostra "Você" sem link; as outras linkam para `/perfil/[clienteId]`).
+- `contarDesafiosAnteriores(excluirDesafioId?)` conta com o mesmo filtro.
+
+| Onde | O que mostra |
+| --- | --- |
+| `/cliente/desafios` com desafio ativo ou sem nenhum desafio | O desafio anterior mais recente (`limite: 1`) |
+| `/cliente/desafios` no fluxo de encerramento | O anterior mais recente **excluindo** o desafio que está sendo exibido no encerramento (`excluirDesafioId`) |
+| Link "Ver todos os desafios anteriores" | Aparece quando o total (com o mesmo filtro) é maior que 1 |
+| `/cliente/desafios/anteriores` | Todos, `DESAFIOS_POR_PAGINA` (10) por página, `?pagina=N` (valor inválido vira 1; acima do total vira a última página), navegação "← Mais recentes" / "Mais antigos →". Sem nenhum: "Nenhum desafio encerrado ainda." |
+
+### Relatório de resultado no painel
+
+`/painel/desafios/[desafioId]/resultado` (`page.tsx` chama `requererAcessoPainelOuRedirecionar()`; id inexistente → `notFound()`). O link "Ver resultado" aparece em `/painel/desafios` para cada desafio encerrado. `obterResultadoDesafio` (`resultado/queries.ts`) traz:
+
+| Bloco | Conteúdo |
+| --- | --- |
+| Cabeçalho | Título, período e badge "Ativo"/"Encerrado" |
+| Desafio ainda ativo | Só o aviso "Este desafio ainda está em andamento. O resultado é congelado quando ele for encerrado." |
+| Resumo | Participantes (linhas de `ResultadoDesafio`), marcações validadas e participações em surpresa validadas do desafio |
+| Classificação final | Todas as linhas de `ResultadoDesafio` por `posicao` (top 3 destacado), com link para o perfil; sem linhas: "Ninguém pontuou neste desafio." |
+| Emblemas concedidos | Todas as `Conquista` do desafio, com nome do emblema e tipo ("Ranking semanal", "Campeã geral", "Bônus") mais a `referencia` |
+
+Como é tela do painel, o nome exibido é `name ?? email` (ver [`docs/architecture.md`](../architecture.md#nome-exibido-para-outra-usuária-nomeparaexibicao)).
+
+### Prévia e rotação das fotos
+
+Os campos de foto da cliente mostram uma prévia antes do envio, com botão **Girar** (90° por clique). A rotação vai para o servidor no campo `rotacao` e é aplicada de verdade por `comprimirImagem` — ver [`docs/architecture.md`](../architecture.md#orientação-e-rotação-na-compressão).
+
+| Formulário | Componente de prévia |
+| --- | --- |
+| Fotos de antes e depois (`fotos-jornada.tsx`) | `SeletorDeFoto` (`src/components/seletor-de-foto.tsx`) |
+| Participar de desafio surpresa com comprovação (`formulario-participar-surpresa.tsx`) | `SeletorDeFoto` (campo `comprovacao`) |
+| Marcar item com foto (`formulario-marcar-item-com-foto.tsx`) | Prévia própria do formulário (estado `rotacao` local, botão Girar), que monta o `FormData` com `foto` e `rotacao` |
 
 ### Bônus e emblemas
 
@@ -111,7 +237,7 @@ Não existe um estado "rejeitada" persistido — rejeitar sempre apaga o registr
 Ranking semanal e geral também concedem emblema, mas só se o `Desafio` tiver `emblemaRankingSemanalId`/`emblemaRankingGeralId` configurado:
 
 - **Semanal**: `verificarConquistasRankingSemanal` roda a cada marcação **e** ao encerrar o desafio, iterando todas as semanas já **completas** (`semana < semanaAtual`) que ainda não têm `Conquista` com `referencia: "semana-N"`. Empate no topo do ranking daquela semana **concede o emblema a todas as vencedoras empatadas**, não só a uma.
-- **Geral**: `verificarConquistaRankingGeral` só roda ao encerrar o desafio (não a cada marcação), concede uma vez por desafio, também com suporte a empate múltiplo.
+- **Geral**: `verificarConquistaRankingGeral` só roda ao encerrar o desafio (não a cada marcação), concede uma vez por desafio, também com suporte a empate múltiplo. A pontuação considera os desafios surpresa validados (vem de `calcularPontuacao` sem período). Nenhum dos dois concede emblema se a maior pontuação for 0.
 
 ### "Um ativo por vez" para `Desafio.ativo`
 
@@ -121,6 +247,7 @@ Ver [`../architecture.md`](../architecture.md#padrão-um-ativo-por-vez) para o p
 
 - **Identidade & acesso**: `/painel/aprovacoes` é uma página compartilhada com a aprovação de contas — ver [`identidade-acesso.md`](./identidade-acesso.md).
 - **Emblemas** aparecem no perfil público (`/perfil/[clienteId]`) só se `Perfil.emblemasPublicos = true` — ver [`perfil.md`](./perfil.md#visibilidade-como-os-3-toggles--a-flag-por-foto-se-combinam).
+- **Notificações**: `NOVO_DESAFIO` (desafio e surpresa novos), `DESAFIO_ENCERRADO`, `FOTO_DESAFIO_APROVADA`/`FOTO_DESAFIO_REJEITADA` e `FOTO_AGUARDANDO_APROVACAO` — ver [`notificacoes.md`](./notificacoes.md#tipos-de-notificação-e-quem-dispara).
 - **Feed**: a home do feed mostra um "teaser" do desafio ativo (`obterTeaserDesafioAtivo`, em `feed/queries.ts`) linkando para `/cliente/desafios` — ver [`feed.md`](./feed.md).
 - **Nav principal**: o item "Desafios" (`itens-navegacao-principal.ts`) aparece tanto para quem tem papel `CLIENTE` quanto para quem tem acesso ao painel (`GESTORA`/`ADMIN`) — a página é a mesma, mas a gestora vê em modo **somente leitura** (sem nenhum botão de ação), controlado pela flag `ehCliente` calculada em `cliente/desafios/page.tsx`.
 

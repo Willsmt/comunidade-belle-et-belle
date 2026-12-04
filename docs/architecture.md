@@ -41,6 +41,7 @@ flowchart TD
         Parceria["/parceria/*<br/>gate: podeAcessarAreaParceria<br/>(parceria/layout.tsx)"]
         Painel["/painel/*<br/>layout: podeAcessarPainel (painel/layout.tsx)<br/>page.tsx + queries.ts: requererAcessoPainelOuRedirecionar"]
         Perfil["/perfil/[clienteId]<br/>(sem gate de papel, qualquer sessão)"]
+        Notif["/notificacoes<br/>(sem gate de papel, lista só as da própria pessoa)"]
     end
 ```
 
@@ -100,7 +101,7 @@ export async function minhaAction() {
 
 | Função | Exige | Se negado | Onde usar |
 | --- | --- | --- | --- |
-| `requererSessao()` | Sessão de conta `ATIVO` (qualquer papel) | Lança `AppError("Acesso negado")` | Server Actions abertas a qualquer membra ativa, sem papel específico (hoje: `src/app/feed/actions.ts`) |
+| `requererSessao()` | Sessão de conta `ATIVO` (qualquer papel) | Lança `AppError("Acesso negado")` | Server Actions abertas a qualquer membra ativa, sem papel específico (hoje: `src/app/feed/actions.ts` e `src/app/notificacoes/actions.ts`) |
 | `requererPapel(papeis[])` | Conta `ATIVO` + pelo menos um dos papéis informados (`temAlgumPapel`) | Lança `AppError("Acesso negado")` | Server Actions e queries das áreas `cliente/*` e `parceria/*` |
 | `requererAcessoPainel()` | Atalho para `requererPapel(["GESTORA", "ADMIN"])` | Lança `AppError("Acesso negado")` | Server Actions de `painel/*` (escrita) |
 | `requererAcessoPainelOuRedirecionar()` | Mesma regra de `requererAcessoPainel` (conta `ATIVO` + `GESTORA`/`ADMIN`) | `redirect("/")`, igual ao `painel/layout.tsx` | **Leitura** no painel: início de toda função de `src/app/painel/**/queries.ts` e de todo `page.tsx` do painel que lê dados |
@@ -150,13 +151,25 @@ Ao criar uma nova action ou query para esse funil, siga o mesmo formato (sem gat
 
 | Tela | Quem vê quem | Onde o nome é montado |
 | --- | --- | --- |
-| Ranking de desafios (`/cliente/desafios`) | Cliente vê outras clientes | `calcularRanking` em `src/app/cliente/desafios/queries.ts` |
+| Ranking de desafios (`/cliente/desafios`) | Cliente vê outras clientes | `montarLinhasRanking` em `src/app/cliente/desafios/queries.ts` (usada pelo ranking ao vivo e pelo ranking final) |
+| Pódio dos desafios anteriores (`/cliente/desafios`, `/cliente/desafios/anteriores`) | Cliente vê outras clientes | `listarDesafiosAnteriores` em `src/app/cliente/desafios/queries.ts` |
+| Notificações (`/notificacoes`) | Quem recebe vê quem causou | `textoDaNotificacao` em `src/lib/notificacoes/texto.ts` (ator apagado vira "Alguém") |
 | `/cliente/parcerias` | Cliente vê a parceria | `listarParceriasVinculadas` em `src/app/cliente/parcerias/queries.ts` |
 | `/cliente/planos` | Cliente vê quem enviou o plano | `src/app/cliente/planos/page.tsx` |
 | `/parceria/medidas` e `/parceria/medidas/[clienteId]` | Parceria vê a cliente | `src/app/parceria/medidas/page.tsx`, `src/app/parceria/medidas/[clienteId]/page.tsx` |
 | `/parceria/planos` (lista e `<select>` de envio) | Parceria vê a cliente | `src/app/parceria/planos/page.tsx`, `formulario-envio.tsx` |
 
 As telas do **painel** (gestora/admin) continuam usando `name ?? email`, porque a gestão precisa identificar cada conta, inclusive as que ainda não têm nome. Ao criar uma nova tela em que uma usuária vê outra, use `nomeParaExibicao` e não selecione `email` na query.
+
+### Confirmação antes de ações destrutivas (`DialogoConfirmacao`)
+
+O projeto não usa `window.confirm`. `src/components/dialogo-confirmacao.tsx` exporta `DialogoConfirmacao({ gatilho, mensagem, titulo = "Tem certeza?", onConfirmar })`, um `AlertDialog` acessível (`src/components/ui/alert-dialog.tsx`, shadcn sobre `@base-ui/react`): o elemento `gatilho` abre o diálogo, "Cancelar" fecha sem fazer nada e `onConfirmar` só roda em "Confirmar". `BotaoComConfirmacao` (`src/components/botao-com-confirmacao.tsx`) é o atalho usado na maioria das telas (painel de aprovações, membros, vínculos, desafios, emblemas, pacotes; medidas e fotos da cliente): botão + diálogo + `useTransition` + mensagem de erro da action. Os botões de apagar post e comentário do feed usam `DialogoConfirmacao` direto. Nos testes, os helpers `confirmarDialogo`/`cancelarDialogo` (`src/test-utils/dialogo-confirmacao.ts`) operam o diálogo.
+
+### Notificações: efeito colateral depois da resposta
+
+**Em linguagem simples:** quando uma ação interessa a outra pessoa (comentário, curtida, aprovação, plano enviado...), o app deixa um recado para ela, mas só depois de responder a quem clicou, e sem nunca deixar uma falha no recado estragar a ação.
+
+Toda Server Action que avisa alguém chama `agendarNotificacao(() => notificar...(...))` (`src/lib/notificacoes/agendar.ts`) **depois** da escrita principal. `agendarNotificacao` usa `after()` de `next/server` (a tarefa roda depois que a resposta foi enviada); fora de uma requisição, `after()` lança e a tarefa roda na hora, sem `await`. As funções de `src/lib/notificacoes/notificar.ts` são de melhor esforço (erro vira `console.error`, nunca sobe) e só aceitam `link` de rota interna. Detalhes, tipos e quem dispara cada um: [`docs/features/notificacoes.md`](./features/notificacoes.md).
 
 ### Padrão "um ativo por vez"
 
@@ -195,6 +208,32 @@ Cada feature que lida com arquivos tem seu próprio módulo fino em `src/lib/sto
 
 Exclusão de arquivo é sempre real (`DeleteObjectCommand`), nunca uma flag de "apagado" no banco — condizente com a promessa de exclusão de dados feita no termo de consentimento (ver [`docs/features/identidade-acesso.md`](./features/identidade-acesso.md)).
 
+### Orientação e rotação na compressão
+
+**Em linguagem simples:** foto tirada no celular às vezes chega "deitada". O app sempre endireita a foto pelo que o próprio celular anotou nela e, por cima disso, aplica o giro que a pessoa escolheu na prévia antes de enviar.
+
+**Detalhe técnico** (`src/lib/storage/comprimir-imagem.ts`): `comprimirImagem(buffer, { rotacao })` faz, nesta ordem, a validação real do formato (magic bytes via `sharp`), `.rotate()` sem argumento (aplica a orientação EXIF girando os pixels, necessário porque o WebP de saída descarta o EXIF), `.rotate(rotacao)` se a rotação escolhida não for 0, resize para no máximo 1600×1600 e WebP qualidade 80.
+
+| Peça | Papel |
+| --- | --- |
+| `ROTACOES_PERMITIDAS = [0, 90, 180, 270]` / tipo `Rotacao` | Allowlist de rotações |
+| `lerRotacao(formData.get("rotacao"))` | Lê o campo do formulário: ausente ou vazio = `0`; qualquer valor fora da allowlist (texto, `45`, arquivo) lança `AppError("Rotação de imagem inválida.")`. As actions chamam antes do upload (e, nas que têm cota, antes da cota) |
+| `comprimirImagem` | Confere a allowlist de novo em runtime antes de processar |
+| `SeletorDeFoto` (`src/components/seletor-de-foto.tsx`) | Input de foto client com prévia (`URL.createObjectURL`), botões "Girar" (0 → 90 → 180 → 270 → 0), "Trocar foto" e "Remover foto". A rotação só é aplicada na prévia via CSS e vai ao servidor num `<input type="hidden" name="rotacao">` (nome configurável por `nomeRotacao`); escuta o `reset` do formulário para limpar a prévia |
+
+Cada módulo de upload de imagem recebe a rotação como último parâmetro (`uploadFoto`, `uploadFotoPerfil`, `uploadFotoParceria`, `uploadImagemPost`, `uploadFotoJornada`, `uploadComprovanteItem`, `uploadComprovante`, todos com default `0`). Quem envia:
+
+| Formulário | Action | Componente |
+| --- | --- | --- |
+| Novo post / editar post (`feed/novo`, `feed/[postId]/editar`) | `criarPost` / `editarPost` | `SeletorDeFoto` |
+| Foto de evolução (`cliente/fotos/formulario-upload.tsx`) | `enviarFoto` | `SeletorDeFoto` |
+| Foto de perfil da cliente e da parceria | `atualizarPerfil` / `atualizarPerfilParceria` | `SeletorDeFoto` |
+| Fotos de antes e depois (`cliente/desafios/fotos-jornada.tsx`) | `enviarFotoAntes` / `enviarFotoDepois` | `SeletorDeFoto` |
+| Comprovação de desafio surpresa | `participarDesafioSurpresa` | `SeletorDeFoto` |
+| Comprovação de item (`formulario-marcar-item-com-foto.tsx`) | `marcarItemComFoto` | Prévia própria do formulário, que anexa `rotacao` ao `FormData` |
+
+**Regra para código novo:** novo campo de foto deve usar `SeletorDeFoto` e a action deve ler `lerRotacao(formData.get("rotacao"))` e repassar ao módulo de storage; nunca passe para o `sharp` um ângulo vindo do client sem passar pela allowlist.
+
 ### Dois tipos de URL assinada: efêmera vs. cacheável
 
 **Em linguagem simples:** o navegador nunca recebe o "endereço permanente" de um arquivo do R2; recebe um link com prazo de validade. Para fotos do corpo e comprovantes, o link vence em 5 minutos e muda a cada vez que a página é montada. Para imagens que não são sensíveis (foto de perfil, foto que a pessoa enviou num post), o app usa um link "da hora": durante a mesma hora cheia, a mesma imagem recebe exatamente o mesmo link. Como o link não muda, o navegador e o otimizador de imagens do Next conseguem reaproveitar a cópia que já baixaram, em vez de baixar de novo a cada carregamento do feed.
@@ -217,7 +256,7 @@ Como a assinatura parte do início da hora e vale 2h, uma URL gerada no último 
 | `src/app/cliente/perfil/page.tsx` | Foto do próprio perfil da cliente |
 | `src/app/parceria/perfil/page.tsx` | Foto do próprio perfil da parceria |
 | `src/app/cliente/parcerias/queries.ts` | Foto do `PerfilParceria` das parcerias vinculadas |
-| `src/app/cliente/desafios/queries.ts` | Avatar de cada linha do ranking (as fotos de jornada continuam com `gerarUrlAssinada`) |
+| `src/app/cliente/desafios/queries.ts` | Avatar de cada linha do ranking e do pódio dos desafios anteriores (as fotos de jornada continuam com `gerarUrlAssinada`) |
 
 **Regra para código novo:** a escolha acompanha a de `ImagemSensivel` (abaixo). Imagem que seria renderizada com `ImagemSensivel` usa `gerarUrlAssinada`; imagem não sensível pode usar `gerarUrlAssinadaCacheavel`. Em telas que misturam os dois casos (feed, perfil público), a decisão é feita por item, olhando `post.fotoEvolucaoId`.
 
@@ -318,6 +357,7 @@ Casos particulares que vale conhecer:
 | `src/app/cliente/desafios/fotos-jornada.tsx` | Fotos de "antes" e "depois" da jornada do desafio |
 | `src/app/painel/aprovacoes/page.tsx` | Fotos de comprovação de item e de desafio surpresa |
 | `src/app/painel/desafios/[desafioId]/page.tsx` | Fotos de comprovação de desafio surpresa |
+| `src/components/foto-com-zoom.tsx` | Foto ampliada do zoom (feed, perfil, jornada, aprovações). Vale para qualquer imagem ampliada, inclusive upload comum de post: a ampliação sempre sai direto da URL |
 
 **Regra para código novo:** qualquer tela que exiba foto corporal, foto de evolução ou comprovante (imagem vinda de `src/lib/storage/fotos.ts`, `jornada-desafio.ts` ou `comprovantes-*.ts`) deve usar `ImagemSensivel`, não `next/image` direto. Imagens não sensíveis (foto de perfil, upload próprio de post, emblemas) continuam com `next/image` normal, e as que vêm do R2 usam a URL cacheável (ver [Dois tipos de URL assinada](#dois-tipos-de-url-assinada-efêmera-vs-cacheável)). Observação: em dev, `next.config.ts` já desliga a otimização para todas as imagens (`images.unoptimized` fora de produção, por causa do problema do `sharp` no WSL2), então a diferença entre os dois componentes só aparece em build de produção.
 

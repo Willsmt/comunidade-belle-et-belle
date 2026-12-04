@@ -8,7 +8,7 @@ Uma "parceria" é um profissional externo à administração — uma nutricionis
 
 | Arquivo | Papel |
 | --- | --- |
-| `src/app/parceria/perfil/page.tsx`, `actions.ts`, `queries.ts`, `formulario-perfil-parceria.tsx` | Parceria edita o próprio `PerfilParceria` (especialidade, bio, foto) |
+| `src/app/parceria/perfil/page.tsx`, `actions.ts`, `queries.ts`, `formulario-perfil-parceria.tsx` | Parceria edita o próprio `PerfilParceria` (especialidade, bio, foto; a foto tem prévia com botão "Girar" via `SeletorDeFoto`) |
 | `src/app/parceria/planos/page.tsx`, `actions.ts`, `queries.ts`, `formulario-envio.tsx` | Parceria envia um `PlanoRecebido` (PDF) a uma cliente vinculada |
 | `src/app/painel/vinculos/page.tsx`, `actions.ts`, `queries.ts`, `formulario-criar-vinculo.tsx`, `botao-reativar-vinculo.tsx` | Gestora cria/desativa/reativa `VinculoParceria` |
 | `src/app/cliente/parcerias/page.tsx`, `queries.ts` | Cliente vê as parcerias vinculadas a ela |
@@ -29,8 +29,8 @@ Ver [`docs/database.md`](../database.md#parcerias--ver-docsfeaturesparceriasmd).
 
 | Action | O que faz | Gate | Models |
 | --- | --- | --- | --- |
-| `atualizarPerfilParceria` | Upsert de `PerfilParceria`; troca de foto sobe a nova → grava no banco → só então apaga a antiga. Se o banco falhar, apaga a nova e relança | `requererPapel(["PARCERIA"])` | `PerfilParceria` |
-| `enviarPlano` | Valida cliente + tipo + arquivo, confere vínculo ativo, confere a cota de 24h da parceria (`garantirCotaPlanos`), sobe o PDF, cria `PlanoRecebido` (se o `create` falhar, apaga o PDF recém-enviado e relança o erro) | `requererPapel(["PARCERIA"])` | `VinculoParceria`, `PlanoRecebido` |
+| `atualizarPerfilParceria` | Upsert de `PerfilParceria`; foto nova recebe a rotação da prévia (`lerRotacao` → `uploadFotoParceria`); troca de foto sobe a nova → grava no banco → só então apaga a antiga. Se o banco falhar, apaga a nova e relança | `requererPapel(["PARCERIA"])` | `PerfilParceria` |
+| `enviarPlano` | Valida cliente + tipo + arquivo, confere vínculo ativo, confere a cota de 24h da parceria (`garantirCotaPlanos`), sobe o PDF, cria `PlanoRecebido` (se o `create` falhar, apaga o PDF recém-enviado e relança o erro). Depois agenda a notificação `PLANO_RECEBIDO` para a cliente (link `/cliente/planos`; ver [`notificacoes.md`](./notificacoes.md)) | `requererPapel(["PARCERIA"])` | `VinculoParceria`, `PlanoRecebido`, `Notificacao` |
 | `GET /painel/vinculos` (leitura) | Lista vínculos (`listarVinculos`) e as opções do formulário (`listarClientesEParcerias`) | `requererAcessoPainelOuRedirecionar()` no `page.tsx` e nas duas queries (redireciona para `/`) | `VinculoParceria`, `User` |
 | `criarVinculo` | Cria o vínculo, ou reativa se já existir (mesmo par) | `requererAcessoPainel()` (GESTORA/ADMIN) | `VinculoParceria` |
 | `desativarVinculo` | `ativo: false` | `requererAcessoPainel()` | `VinculoParceria` |

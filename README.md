@@ -77,6 +77,15 @@ Mais detalhes sobre qual arquivo `.env*` é carregado em cada comando estão no 
 | `npm run db:migrate` | Cria/aplica migrations em desenvolvimento |
 | `npm run db:deploy` | Aplica migrations existentes (usado no CI) |
 
+### Scripts de manutenção (`scripts/`)
+
+Rodados manualmente, contra o banco do `DATABASE_URL` do `.env` (carregado por `dotenv/config`). Confira o banco antes de gravar.
+
+| Script | O que faz |
+| --- | --- |
+| `scripts/backfill-resultados-desafio.ts` | Congela o resultado final (`ResultadoDesafio`) dos desafios encerrados que ainda não têm. Por padrão só simula e imprime um relatório (inclusive divergências com o emblema de campeã, que nunca são corrigidas); grava só com `--aplicar --host=<host do DATABASE_URL>`. Desafio sem participantes é relatado, não gravado. Detalhes em [`docs/features/desafios.md`](docs/features/desafios.md#backfill-do-resultado-congelado) |
+| `scripts/backfill-papel-cliente.ts` | Dá o papel `CLIENTE` às contas `ATIVO` que não têm nenhum papel. Grava direto, sem modo de simulação |
+
 ## Testes de integração
 
 Rodam contra um Postgres real em Docker, na porta 5435:

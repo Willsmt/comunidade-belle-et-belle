@@ -65,7 +65,7 @@ Variáveis de storage (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KE
   - `cliente/` — área da cliente (medidas, fotos, planos, parcerias, desafios, perfil)
   - `painel/` — área da gestora/admin (aprovações, membros, vínculos, desafios, pacotes)
   - `parceria/` — área do profissional parceiro (planos, medidas das clientes, perfil)
-  - `feed/`, `perfil/[clienteId]/`, `login/`, `bem-vinda/`, `aguardando-aprovacao/`, `conta-suspensa/` — telas transversais, fora dessas três áreas
+  - `feed/`, `perfil/[clienteId]/`, `notificacoes/`, `login/`, `bem-vinda/`, `aguardando-aprovacao/`, `conta-suspensa/` — telas transversais, fora dessas três áreas
 - **`middleware.ts`** roda antes de qualquer página (exceto `/login` e `/api/auth/*`) e decide, com base no `status` da conta e se ela já aceitou o termo de consentimento, se redireciona para `/login`, `/conta-suspensa`, `/aguardando-aprovacao`, `/bem-vinda` ou deixa passar — ver `docs/architecture.md`.
 - Cada pasta de feature segue o mesmo padrão de arquivos: `page.tsx` (Server Component, busca dados via `queries.ts`), `actions.ts` (Server Actions, `"use server"`), `queries.ts` (funções de leitura Prisma), e componentes `"use client"` para interações.
 - Detalhes completos, diagramas e integrações externas: **`docs/architecture.md`**.
@@ -75,12 +75,13 @@ Variáveis de storage (`R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KE
 | Feature | Responsabilidade em uma linha | Doc |
 | --- | --- | --- |
 | Identidade & acesso | Login (Google/NextAuth), aprovação de conta, papéis (CLIENTE/PARCERIA/GESTORA/ADMIN), consentimento, gates de rota | [`docs/features/identidade-acesso.md`](docs/features/identidade-acesso.md) |
-| Desafios | Desafios mensais gamificados: itens diários, bônus, desafios surpresa, comprovação por foto, ranking, emblemas, jornada antes/depois | [`docs/features/desafios.md`](docs/features/desafios.md) |
+| Desafios | Desafios mensais gamificados: itens diários, bônus, desafios surpresa, comprovação por foto, ranking, emblemas, jornada antes/depois, resultado final congelado (`ResultadoDesafio`), histórico de desafios anteriores e relatório no painel | [`docs/features/desafios.md`](docs/features/desafios.md) |
 | Pacotes | Catálogo de tipos de sessão/pacote e o controle de quantas sessões cada cliente já realizou do pacote contratado | [`docs/features/pacotes.md`](docs/features/pacotes.md) |
 | Medidas | Registro de medidas corporais da cliente e a visão dessas medidas pela parceria vinculada | [`docs/features/medidas.md`](docs/features/medidas.md) |
 | Parcerias | Vínculo cliente↔parceria (criado pela gestora), perfil da parceria, envio de planos de treino/dieta em PDF | [`docs/features/parcerias.md`](docs/features/parcerias.md) |
-| Feed | Posts, curtidas, comentários, post fixado ("destaque") no topo | [`docs/features/feed.md`](docs/features/feed.md) |
+| Feed | Posts, curtidas, comentários, post fixado ("destaque") no topo, página de cada post (`/feed/[postId]`) | [`docs/features/feed.md`](docs/features/feed.md) |
 | Perfil | Perfil público (visível para outras clientes conforme escolhas de privacidade) e autoedição do próprio perfil | [`docs/features/perfil.md`](docs/features/perfil.md) |
+| Notificações | Avisos dentro do app (comentário, curtida, desafio novo/encerrado, comprovação aprovada/rejeitada, conta e foto aguardando aprovação, plano recebido), sino com contador e página `/notificacoes` | [`docs/features/notificacoes.md`](docs/features/notificacoes.md) |
 
 ## Padrões-chave
 
@@ -113,7 +114,23 @@ Exceção deliberada: o funil de entrada atende contas que ainda não estão `AT
 
 ### Nome exibido para outra usuária (`src/lib/nome-exibicao.ts`)
 
-Quando uma usuária aparece na tela de outra (ranking de desafios, `cliente/parcerias`, `cliente/planos`, `parceria/medidas`, `parceria/planos`), use `nomeParaExibicao(nome)`, que cai para `"Membra da comunidade"` quando não há nome, e não selecione `email` na query. Só as telas do painel mostram `name ?? email`. Detalhes em `docs/architecture.md`.
+Quando uma usuária aparece na tela de outra (ranking e pódio dos desafios anteriores, notificações, `cliente/parcerias`, `cliente/planos`, `parceria/medidas`, `parceria/planos`), use `nomeParaExibicao(nome)`, que cai para `"Membra da comunidade"` quando não há nome, e não selecione `email` na query. Só as telas do painel mostram `name ?? email`. Detalhes em `docs/architecture.md`.
+
+### Confirmação com `DialogoConfirmacao` (`src/components/dialogo-confirmacao.tsx`)
+
+Não use `window.confirm`. Para pedir confirmação antes de uma ação destrutiva use `BotaoComConfirmacao` (`src/components/botao-com-confirmacao.tsx`, botão + diálogo + erro da action) ou, para um gatilho próprio, `DialogoConfirmacao({ gatilho, mensagem, titulo?, onConfirmar })`, um `AlertDialog` acessível em que `onConfirmar` só roda em "Confirmar". Nos testes, use `confirmarDialogo`/`cancelarDialogo` (`src/test-utils/dialogo-confirmacao.ts`). Detalhes em `docs/architecture.md`.
+
+### Notificações (`src/lib/notificacoes/`)
+
+Para avisar alguém, chame `agendarNotificacao(() => notificar...(...))` **depois** da escrita principal da action. `agendarNotificacao` usa `after()` de `next/server` (roda depois da resposta; fora de requisição roda na hora, sem `await`), e as funções de `notificar.ts` (`notificar`, `notificarAgrupado`, `notificarClientesAtivas`, `notificarClientesAtivasPorChave`, `notificarGestao`) são de melhor esforço: falha vira `console.error` e nunca derruba a action. O `link` precisa ser rota interna (`/...`), e a notificação não guarda texto: a frase é montada na leitura por `textoDaNotificacao`. Tipos, gatilhos e agrupamento em `docs/features/notificacoes.md`.
+
+### Foto com prévia e rotação (`SeletorDeFoto`)
+
+Todo campo de foto usa `SeletorDeFoto` (`src/components/seletor-de-foto.tsx`, prévia + "Girar"), exceto a comprovação de item de desafio, que tem prévia própria. A rotação chega no campo `rotacao`; a action lê com `lerRotacao` (allowlist 0/90/180/270, senão `AppError`) antes do upload e repassa ao módulo de storage, e `comprimirImagem` aplica a orientação EXIF e depois a rotação escolhida. Detalhes em `docs/architecture.md` ("Orientação e rotação na compressão").
+
+### Pontuação oficial dos desafios (`src/lib/desafios/pontuacao.ts`)
+
+`calcularPontuacao(desafioId, periodo?)` é a única fonte de pontos (marcações validadas; surpresas validadas só no geral) e `comPosicoes` dá a posição de competição (empate: 1, 1, 3). Ranking da cliente, emblemas de ranking, o `ResultadoDesafio` congelado no `encerrarDesafio` e o script `scripts/backfill-resultados-desafio.ts` usam as duas. Não recalcule pontos em outro lugar. Detalhes em `docs/features/desafios.md`.
 
 ### Padrão "um ativo por vez"
 

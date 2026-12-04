@@ -38,12 +38,16 @@ erDiagram
     User ||--o{ SessaoRealizada : "marca (gestora)"
     User ||--o{ Account : "conta OAuth"
     User ||--o{ Session : "sessão ativa"
+    User ||--o{ Notificacao : "recebe"
+    User |o--o{ Notificacao : "causa (ator)"
+    User ||--o{ ResultadoDesafio : "classificada em"
 
     Desafio ||--o{ CategoriaDesafio : "tem"
     Desafio ||--o{ RegraBonus : "tem"
     Desafio ||--o{ DesafioSurpresa : "tem"
     Desafio ||--o{ Conquista : "gera"
     Desafio ||--o{ JornadaDesafio : "tem"
+    Desafio ||--o{ ResultadoDesafio : "classificação final congelada"
     Desafio }o--o| Emblema : "premia ranking semanal"
     Desafio }o--o| Emblema : "premia ranking geral"
 
@@ -106,6 +110,7 @@ erDiagram
 | `FrequenciaItem` | `DIARIO`, `SEMANAL` | `ItemDesafio.frequencia` |
 | `TipoBonus` | `LIMIAR_DIARIO`, `COMBO`, `CATEGORIA_COMPLETA` | `RegraBonus.tipo` |
 | `TipoConquista` | `RANKING_SEMANAL`, `RANKING_GERAL`, `BONUS` | `Conquista.tipo` |
+| `TipoNotificacao` | `COMENTARIO_NO_POST`, `CURTIDA_NO_POST`, `NOVO_DESAFIO`, `POST_EM_DESTAQUE`, `FOTO_DESAFIO_APROVADA`, `FOTO_DESAFIO_REJEITADA`, `CONTA_AGUARDANDO_APROVACAO`, `FOTO_AGUARDANDO_APROVACAO`, `PLANO_RECEBIDO`, `DESAFIO_ENCERRADO` | `Notificacao.tipo` — quem dispara cada um em [`docs/features/notificacoes.md`](./features/notificacoes.md#tipos-de-notificação-e-quem-dispara). `DESAFIO_ENCERRADO` veio numa migration separada (`20261204172221_notificacao_desafio_encerrado`) |
 
 ## Tabelas por bounded context
 
@@ -117,7 +122,7 @@ O comentário no topo do `prisma/schema.prisma` agrupa os models em "contextos" 
 | --- | --- | --- |
 | `User` | `email` (único), `status`, `aprovadoPor`/`aprovadoEm` | `aprovadoPor` é uma **`String` solta, não uma relação** — guarda o id de quem aprovou, mas sem FK. Ver pegadinha abaixo. |
 | `UsuarioPapel` | `userId`, `papel` | `@@unique([userId, papel])` — um usuário não pode ter o mesmo papel duas vezes, mas pode ter vários papéis diferentes (ex.: `GESTORA` + `CLIENTE`). |
-| `Consentimento` | `userId` (único), `versaoTermo`, `aceitoEm` | 1:1 com `User`. Existência da linha = aceite do termo (`enrichSession` usa `consentimento !== null`). |
+| `Consentimento` | `userId` (único), `versaoTermo`, `aceitoEm` | 1:1 com `User`. Só vale como aceite se `versaoTermo === VERSAO_TERMO_ATUAL` (`src/lib/consentimento/versao-termo.ts`): é essa comparação que `enrichSession` usa para `temConsentimento`. Reaceitar uma versão nova regrava a **mesma** linha (`upsert`), sem histórico de versões. |
 | `Account`, `Session`, `VerificationToken` | — | Tabelas exigidas pelo Auth.js v5 (`@auth/prisma-adapter`), não modeladas pelo domínio. `Session` usa estratégia `"database"` (não JWT). |
 
 ### Perfil — ver [`docs/features/perfil.md`](./features/perfil.md)
@@ -153,6 +158,7 @@ O comentário no topo do `prisma/schema.prisma` agrupa os models em "contextos" 
 | `Emblema` | `nome`, `icone` | Catálogo compartilhado entre `RegraBonus`, `Conquista` e o ranking do `Desafio`. |
 | `Conquista` | `clienteId`, `desafioId`, `emblemaId`, `tipo`, `referencia` | Registro de "cliente X ganhou emblema Y no desafio Z". `referencia` guarda um desambiguador cujo significado depende de `tipo` — ver [`docs/features/desafios.md`](./features/desafios.md) para a confirmação exata contra `src/lib/desafios/conquistas.ts`. |
 | `JornadaDesafio` | `desafioId`, `clienteId`, `fotoAntesChave`/`fotoDepoisChave`, 3 campos de reflexão, `avisoEncerramentoVisto` | `@@unique([desafioId, clienteId])` — uma jornada por cliente por desafio. As fotos aqui são campos próprios (`fotoAntesChave`/`fotoDepoisChave`), **não** usam o model `FotoEvolucao`. |
+| `ResultadoDesafio` | `desafioId`, `clienteId`, `posicao`, `pontos`, `criadoEm` | Classificação final **congelada** no `encerrarDesafio` (migration `20261204170940_resultado_desafio`): uma linha por cliente que pontuou, com posição de competição (empate divide a posição: 1, 1, 3). `@@unique([desafioId, clienteId])`, `@@index([desafioId, posicao])`, `@@index([clienteId])`. Apagada por `reabrirDesafio` e regravada no próximo encerramento. Desafio sem ninguém pontuando fica **sem** linhas. Fonte do ranking final, do histórico de desafios anteriores e do relatório do painel — ver [`docs/features/desafios.md`](./features/desafios.md#resultado-congelado-resultadodesafio). |
 
 ### Pacotes de sessões — ver [`docs/features/pacotes.md`](./features/pacotes.md)
 
@@ -172,12 +178,19 @@ O comentário no topo do `prisma/schema.prisma` agrupa os models em "contextos" 
 | `Like` | `postId`, `usuarioId` | `@@unique([postId, usuarioId])` — like é um toggle, não um contador incremental. |
 | `Comentario` | `postId`, `autorId`, `texto` | Sem edição — só criação e exclusão. |
 
+### Notificações — ver [`docs/features/notificacoes.md`](./features/notificacoes.md)
+
+| Model | Campos-chave | Observações |
+| --- | --- | --- |
+| `Notificacao` | `destinatarioId`, `atorId` (opcional), `tipo`, `link`, `chaveAgrupamento` (opcional), `quantidade` (default `1`), `lidaEm` (nulo = não lida), `criadoEm`, `atualizadoEm` (`@updatedAt`) | Sem texto de usuário: a frase é montada na leitura a partir de `tipo` + nome atual do ator. `@@unique([destinatarioId, chaveAgrupamento])` — no máximo uma notificação por pessoa e chave (ex.: `curtida:<postId>`, `desafio-encerrado:<desafioId>`); como `NULL` não colide no Postgres, notificações sem chave podem se repetir. `@@index([destinatarioId, lidaEm, atualizadoEm])` para contagem de não lidas e listagem, que é ordenada por `atualizadoEm` (atualizar uma notificação agrupada a faz subir para o topo). Duas relações com `User`: `NotificacoesRecebidas` (destinatário) e `NotificacoesCausadas` (ator). |
+
 ## `onDelete` e cascatas
 
 | Regra | Onde se aplica | O que significa na prática |
 | --- | --- | --- |
-| `onDelete: Cascade` | Praticamente toda FK que sai de `User` (`UsuarioPapel`, `Consentimento`, `Account`, `Session`, `Perfil`, `RegistroMedida`, `FotoEvolucao`, `VinculoParceria` (as duas pontas), `PlanoRecebido` (as duas pontas), `PerfilParceria`, `MarcacaoItem`, `ParticipacaoSurpresa`, `Conquista`, `JornadaDesafio`, `Post`, `Like`, `Comentario`, `CicloPacote`, `SessaoRealizada` como dono) e toda FK "filha direta" dentro de uma hierarquia (`CategoriaDesafio`→`Desafio`, `ItemDesafio`→`CategoriaDesafio`, `MarcacaoItem`→`ItemDesafio`, `RegraBonus`/`DesafioSurpresa`/`Conquista`/`JornadaDesafio`→`Desafio`, `ParticipacaoSurpresa`→`DesafioSurpresa`, `ItemTipoPacote`→`TipoPacote`, `ItemCicloPacote`/`SessaoRealizada`→`CicloPacote`) | **Apagar um `User` apaga fisicamente quase todo o rastro dele no sistema** (medidas, fotos, marcações, posts, etc.) — condizente com o termo de consentimento em `bem-vinda/page.tsx`, que promete exclusão em até 30 dias. Apagar um `Desafio` apaga toda a árvore de categorias/itens/marcações/conquistas dele. O cascade do Postgres **não sabe que existe um arquivo no R2** associado a cada `chave` — por isso `deletarMembro` (`painel/membros/actions.ts`) **lista** as chaves dos arquivos do usuário antes de apagar o `User` (depois do cascade elas não existem mais) e só apaga os objetos do R2 **depois** que o `user.delete` confirmou (ver [`docs/architecture.md`](./architecture.md#consistência-entre-banco-e-r2-o-banco-é-a-fonte-da-verdade)). |
+| `onDelete: Cascade` | Praticamente toda FK que sai de `User` (`UsuarioPapel`, `Consentimento`, `Account`, `Session`, `Perfil`, `RegistroMedida`, `FotoEvolucao`, `VinculoParceria` (as duas pontas), `PlanoRecebido` (as duas pontas), `PerfilParceria`, `MarcacaoItem`, `ParticipacaoSurpresa`, `Conquista`, `JornadaDesafio`, `ResultadoDesafio`, `Post`, `Like`, `Comentario`, `CicloPacote`, `SessaoRealizada` como dono, `Notificacao` como destinatário) e toda FK "filha direta" dentro de uma hierarquia (`CategoriaDesafio`→`Desafio`, `ItemDesafio`→`CategoriaDesafio`, `MarcacaoItem`→`ItemDesafio`, `RegraBonus`/`DesafioSurpresa`/`Conquista`/`JornadaDesafio`/`ResultadoDesafio`→`Desafio`, `ParticipacaoSurpresa`→`DesafioSurpresa`, `ItemTipoPacote`→`TipoPacote`, `ItemCicloPacote`/`SessaoRealizada`→`CicloPacote`) | **Apagar um `User` apaga fisicamente quase todo o rastro dele no sistema** (medidas, fotos, marcações, posts, etc.) — condizente com o termo de consentimento em `bem-vinda/page.tsx`, que promete exclusão em até 30 dias. Apagar um `Desafio` apaga toda a árvore de categorias/itens/marcações/conquistas dele. O cascade do Postgres **não sabe que existe um arquivo no R2** associado a cada `chave` — por isso `deletarMembro` (`painel/membros/actions.ts`) **lista** as chaves dos arquivos do usuário antes de apagar o `User` (depois do cascade elas não existem mais) e só apaga os objetos do R2 **depois** que o `user.delete` confirmou (ver [`docs/architecture.md`](./architecture.md#consistência-entre-banco-e-r2-o-banco-é-a-fonte-da-verdade)). |
 | **Sem `onDelete` em relação opcional (padrão `SetNull`)** | `Post.fotoEvolucaoId` → `FotoEvolucao` (`ON DELETE SET NULL` na migration `20260808232330_init_feed`) | Pelo banco, apagar uma `FotoEvolucao` só zeraria `fotoEvolucaoId` do post — mas o post continuaria com `imagemChave` apontando para o mesmo arquivo. Por isso a aplicação **apaga explicitamente os posts** que usam a foto antes (`excluirFoto`) ou ao torná-la privada (`alternarVisibilidadeFoto`), na mesma `$transaction`; `Like`/`Comentario` desses posts saem por cascade. Ver [`docs/features/perfil.md`](./features/perfil.md#fluxo-fotos-de-evolução). |
+| `onDelete: SetNull` explícito | `Notificacao.atorId` → `User` | Apagar quem causou a notificação mantém a notificação do destinatário, só sem ator: a frase passa a começar com "Alguém" (`textoDaNotificacao`). |
 | **Sem `onDelete` (padrão `Restrict`)** | `Desafio.emblemaRankingSemanalId`/`emblemaRankingGeralId` → `Emblema`; `RegraBonus.emblemaId` → `Emblema`; `Conquista.emblemaId` → `Emblema`; `CicloPacote.tipoPacoteId` → `TipoPacote`; `ItemTipoPacote.tipoSessaoId`/`ItemCicloPacote.tipoSessaoId`/`SessaoRealizada.tipoSessaoId` → `TipoSessao` | **Catálogos (`Emblema`, `TipoPacote`, `TipoSessao`) não podem ser apagados enquanto estiverem em uso.** É por isso que esses três models têm campo `ativo`/existem só como catálogo: a forma correta de "remover" um tipo de pacote ou sessão do catálogo é desativá-lo (`ativo = false`), nunca tentar `DELETE` — o Postgres vai rejeitar com violação de FK se houver qualquer referência viva. |
 
 ## Pegadinhas de modelagem
