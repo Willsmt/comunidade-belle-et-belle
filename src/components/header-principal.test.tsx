@@ -4,6 +4,7 @@ import { render, screen } from "@testing-library/react";
 import { usePathname } from "next/navigation";
 import { HeaderPrincipal } from "./header-principal";
 
+vi.mock("@/components/sino-notificacoes", () => ({ SinoNotificacoes: () => "sino-mock" }));
 vi.mock("@/lib/auth/actions", () => ({
   sair: vi.fn(),
 }));
@@ -108,5 +109,17 @@ describe("HeaderPrincipal", () => {
     expect(
       screen.queryByRole("link", { name: /meu perfil/i }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("HeaderPrincipal — sino de notificações", () => {
+  it("mostra o sino pra quem tem sessão", () => {
+    render(<HeaderPrincipal papeis={["CLIENTE"]} userId="u1" />);
+    expect(screen.getByText("sino-mock")).toBeTruthy();
+  });
+
+  it("sem userId não mostra o sino", () => {
+    render(<HeaderPrincipal papeis={["CLIENTE"]} />);
+    expect(screen.queryByText("sino-mock")).toBeNull();
   });
 });
