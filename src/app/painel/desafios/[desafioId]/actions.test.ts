@@ -14,7 +14,7 @@ const {
   mockRegraDelete,
   mockSurpresaCreate,
   mockSurpresaDelete,
-  mockParticipacaoUpdate,
+  mockParticipacaoUpdateMany,
   mockParticipacaoDelete,
   mockParticipacaoFindMany,
   mockParticipacaoFindUniqueOrThrow,
@@ -34,7 +34,7 @@ const {
   mockRegraDelete: vi.fn(),
   mockSurpresaCreate: vi.fn(),
   mockSurpresaDelete: vi.fn(),
-  mockParticipacaoUpdate: vi.fn(),
+  mockParticipacaoUpdateMany: vi.fn(),
   mockParticipacaoDelete: vi.fn(),
   mockParticipacaoFindMany: vi.fn(),
   mockParticipacaoFindUniqueOrThrow: vi.fn(),
@@ -98,7 +98,7 @@ vi.mock("@/lib/prisma", () => ({
     regraBonus: { create: mockRegraCreate, delete: mockRegraDelete },
     desafioSurpresa: { create: mockSurpresaCreate, delete: mockSurpresaDelete },
     participacaoSurpresa: {
-      update: mockParticipacaoUpdate,
+      updateMany: mockParticipacaoUpdateMany,
       delete: mockParticipacaoDelete,
       findMany: mockParticipacaoFindMany,
       findUniqueOrThrow: mockParticipacaoFindUniqueOrThrow,
@@ -869,10 +869,17 @@ describe("removerDesafioSurpresa", () => {
 });
 
 describe("aprovarParticipacao", () => {
+  const PENDENTE_DESAFIO_ATIVO = {
+    id: "p1",
+    clienteId: "cliente-1",
+    fotoChave: null,
+    desafioSurpresa: { desafioId: "d1", desafio: { ativo: true } },
+  };
+
   beforeEach(() => {
-    mockRequererAcessoPainel.mockReset();
-    mockParticipacaoUpdate.mockReset();
-    mockParticipacaoFindUniqueOrThrow.mockReset();
+    mockRequererAcessoPainel.mockReset().mockResolvedValue({ user: { id: "patty-1" } });
+    mockParticipacaoUpdateMany.mockReset().mockResolvedValue({ count: 1 });
+    mockParticipacaoFindUniqueOrThrow.mockReset().mockResolvedValue(PENDENTE_DESAFIO_ATIVO);
     mockRevalidatePath.mockReset();
   });
 
@@ -880,57 +887,24 @@ describe("aprovarParticipacao", () => {
     mockRequererAcessoPainel.mockRejectedValue(new AppError("Acesso negado"));
 
     await expect(aprovarParticipacao("p1")).rejects.toThrow("Acesso negado");
-    expect(mockParticipacaoUpdate).not.toHaveBeenCalled();
+    expect(mockParticipacaoUpdateMany).not.toHaveBeenCalled();
   });
 
-  it("marca a participação como validada, zera fotoChave e revalida as duas rotas", async () => {
-    mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
-    mockParticipacaoFindUniqueOrThrow.mockResolvedValue({ id: "p1", fotoChave: null });
-    mockParticipacaoUpdate.mockResolvedValue({
-      id: "p1",
-      fotoChave: null,
-      desafioSurpresa: { desafioId: "d1" },
-    });
-
+  it("marca como validada com o desafio ativo no where, zera fotoChave, revalida e avisa", async () => {
     await aprovarParticipacao("p1");
 
-    expect(mockParticipacaoUpdate).toHaveBeenCalledWith({
+    expect(mockParticipacaoFindUniqueOrThrow).toHaveBeenCalledWith({
       where: { id: "p1" },
+      include: { desafioSurpresa: { include: { desafio: { select: { ativo: true } } } } },
+    });
+    expect(mockParticipacaoUpdateMany).toHaveBeenCalledWith({
+      where: { id: "p1", desafioSurpresa: { desafio: { ativo: true } } },
       data: {
         validado: true,
         validadoPor: "patty-1",
         validadoEm: expect.any(Date),
         fotoChave: null,
       },
-      include: { desafioSurpresa: true },
-    });
-    expect(mockApagarObjeto).not.toHaveBeenCalled();
-    expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/desafios/d1");
-    expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/aprovacoes");
-  });
-
-
-  it("[notificação] marca a participação como validada, zera fotoChave e revalida as duas rotas", async () => {
-    mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
-    mockParticipacaoFindUniqueOrThrow.mockResolvedValue({ id: "p1", fotoChave: null });
-    mockParticipacaoUpdate.mockResolvedValue({
-      id: "p1",
-      fotoChave: null,
-      clienteId: "cliente-1",
-      desafioSurpresa: { desafioId: "d1" },
-    });
-
-    await aprovarParticipacao("p1");
-
-    expect(mockParticipacaoUpdate).toHaveBeenCalledWith({
-      where: { id: "p1" },
-      data: {
-        validado: true,
-        validadoPor: "patty-1",
-        validadoEm: expect.any(Date),
-        fotoChave: null,
-      },
-      include: { desafioSurpresa: true },
     });
     expect(mockApagarObjeto).not.toHaveBeenCalled();
     expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/desafios/d1");
@@ -943,16 +917,16 @@ describe("aprovarParticipacao", () => {
       link: "/cliente/desafios",
     });
   });
+
   it("apaga o objeto da chave anterior só depois da escrita no banco", async () => {
-    mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
     mockParticipacaoFindUniqueOrThrow.mockResolvedValue({
-      id: "p1",
+      ...PENDENTE_DESAFIO_ATIVO,
       fotoChave: "comprovantes-surpresa/cliente-1/abc.webp",
     });
     const ordem: string[] = [];
-    mockParticipacaoUpdate.mockImplementation(async () => {
+    mockParticipacaoUpdateMany.mockImplementation(async () => {
       ordem.push("banco");
-      return { id: "p1", fotoChave: null, desafioSurpresa: { desafioId: "d1" } };
+      return { count: 1 };
     });
     mockApagarObjeto.mockImplementation(async () => {
       ordem.push("r2");
@@ -968,17 +942,49 @@ describe("aprovarParticipacao", () => {
   });
 
   it("se a escrita no banco falhar, não apaga o objeto", async () => {
-    mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
     mockParticipacaoFindUniqueOrThrow.mockResolvedValue({
-      id: "p1",
+      ...PENDENTE_DESAFIO_ATIVO,
       fotoChave: "comprovantes-surpresa/cliente-1/abc.webp",
     });
-    mockParticipacaoUpdate.mockRejectedValue(new Error("falha no banco"));
+    mockParticipacaoUpdateMany.mockRejectedValue(new Error("falha no banco"));
     vi.spyOn(console, "error").mockImplementation(() => {});
 
     await expect(aprovarParticipacao("p1")).rejects.toThrow();
 
     expect(mockApagarObjeto).not.toHaveBeenCalled();
+  });
+
+  it("desafio encerrado: recusa com AppError, sem escrever, apagar foto nem avisar", async () => {
+    mockParticipacaoFindUniqueOrThrow.mockResolvedValue({
+      ...PENDENTE_DESAFIO_ATIVO,
+      fotoChave: "comprovantes-surpresa/cliente-1/abc.webp",
+      desafioSurpresa: { desafioId: "d1", desafio: { ativo: false } },
+    });
+
+    await expect(aprovarParticipacao("p1")).rejects.toThrow(
+      "Este desafio já foi encerrado. Reabra o desafio para aprovar.",
+    );
+    await executarTarefasAgendadas();
+
+    expect(mockParticipacaoUpdateMany).not.toHaveBeenCalled();
+    expect(mockApagarObjeto).not.toHaveBeenCalled();
+    expect(mockNotificar).not.toHaveBeenCalled();
+  });
+
+  it("encerrado entre a leitura e a escrita: a escrita condicional não acha nada e recusa", async () => {
+    mockParticipacaoFindUniqueOrThrow.mockResolvedValue({
+      ...PENDENTE_DESAFIO_ATIVO,
+      fotoChave: "comprovantes-surpresa/cliente-1/abc.webp",
+    });
+    mockParticipacaoUpdateMany.mockResolvedValue({ count: 0 });
+
+    await expect(aprovarParticipacao("p1")).rejects.toThrow(
+      "Este desafio já foi encerrado. Reabra o desafio para aprovar.",
+    );
+    await executarTarefasAgendadas();
+
+    expect(mockApagarObjeto).not.toHaveBeenCalled();
+    expect(mockNotificar).not.toHaveBeenCalled();
   });
 });
 
@@ -1001,14 +1007,14 @@ describe("rejeitarParticipacao", () => {
     mockParticipacaoDelete.mockResolvedValue({
       id: "p1",
       fotoChave: null,
-      desafioSurpresa: { desafioId: "d1" },
+      desafioSurpresa: { desafioId: "d1", desafio: { ativo: true } },
     });
 
     await rejeitarParticipacao("p1");
 
     expect(mockParticipacaoDelete).toHaveBeenCalledWith({
       where: { id: "p1" },
-      include: { desafioSurpresa: true },
+      include: { desafioSurpresa: { include: { desafio: { select: { ativo: true } } } } },
     });
     expect(mockApagarObjeto).not.toHaveBeenCalled();
     expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/desafios/d1");
@@ -1021,14 +1027,14 @@ describe("rejeitarParticipacao", () => {
     mockParticipacaoDelete.mockResolvedValue({
       id: "p1",
       fotoChave: null,
-      desafioSurpresa: { desafioId: "d1" },
+      desafioSurpresa: { desafioId: "d1", desafio: { ativo: true } },
     });
 
     await rejeitarParticipacao("p1");
 
     expect(mockParticipacaoDelete).toHaveBeenCalledWith({
       where: { id: "p1" },
-      include: { desafioSurpresa: true },
+      include: { desafioSurpresa: { include: { desafio: { select: { ativo: true } } } } },
     });
     expect(mockApagarObjeto).not.toHaveBeenCalled();
     expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/desafios/d1");
@@ -1044,7 +1050,7 @@ describe("rejeitarParticipacao", () => {
     mockParticipacaoDelete.mockResolvedValue({
       id: "p1",
       fotoChave: "comprovantes-surpresa/cliente-1/abc.webp",
-      desafioSurpresa: { desafioId: "d1" },
+      desafioSurpresa: { desafioId: "d1", desafio: { ativo: true } },
     });
 
     await rejeitarParticipacao("p1");
@@ -1063,5 +1069,24 @@ describe("rejeitarParticipacao", () => {
     await expect(rejeitarParticipacao("p1")).rejects.toThrow();
 
     expect(mockApagarObjeto).not.toHaveBeenCalled();
+  });
+
+  it("desafio encerrado: descarta (apaga a participação e a foto) sem avisar a cliente", async () => {
+    mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
+    mockParticipacaoDelete.mockResolvedValue({
+      id: "p1",
+      clienteId: "cliente-1",
+      fotoChave: "comprovantes-surpresa/cliente-1/abc.webp",
+      desafioSurpresa: { desafioId: "d1", desafio: { ativo: false } },
+    });
+
+    await rejeitarParticipacao("p1");
+    await executarTarefasAgendadas();
+
+    expect(mockApagarObjeto).toHaveBeenCalledWith(
+      "comprovantes-surpresa/cliente-1/abc.webp",
+      expect.any(String),
+    );
+    expect(mockNotificar).not.toHaveBeenCalled();
   });
 });

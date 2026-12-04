@@ -109,7 +109,7 @@ describe("AprovacoesPage", () => {
           item: {
             descricao: "Ida à academia",
             pontos: 10,
-            categoria: { desafio: { titulo: "Glow Up" } },
+            categoria: { desafio: { titulo: "Glow Up", ativo: true } },
           },
           cliente: { id: "cliente-1", name: "Cliente 1", email: "c1@x.com" },
         },
@@ -118,7 +118,7 @@ describe("AprovacoesPage", () => {
         {
           id: "p1",
           fotoUrl: "https://url-surpresa.exemplo",
-          desafioSurpresa: { titulo: "Corrida 5km", pontos: 50 },
+          desafioSurpresa: { titulo: "Corrida 5km", pontos: 50, desafio: { ativo: true } },
           cliente: { id: "cliente-2", name: "Cliente 2", email: "c2@x.com" },
         },
       ],
@@ -144,7 +144,7 @@ describe("AprovacoesPage", () => {
           item: {
             descricao: "Ida à academia",
             pontos: 10,
-            categoria: { desafio: { titulo: "Glow Up" } },
+            categoria: { desafio: { titulo: "Glow Up", ativo: true } },
           },
           cliente: { id: "cliente-1", name: "Cliente 1", email: "c1@x.com" },
         },
@@ -170,7 +170,7 @@ describe("AprovacoesPage", () => {
           item: {
             descricao: "Ida à academia",
             pontos: 10,
-            categoria: { desafio: { titulo: "Glow Up" } },
+            categoria: { desafio: { titulo: "Glow Up", ativo: true } },
           },
           cliente: { id: "cliente-1", name: "Cliente 1", email: "c1@x.com" },
         },
@@ -195,7 +195,7 @@ describe("AprovacoesPage", () => {
         {
           id: "p1",
           fotoUrl: null,
-          desafioSurpresa: { titulo: "Corrida 5km", pontos: 50 },
+          desafioSurpresa: { titulo: "Corrida 5km", pontos: 50, desafio: { ativo: true } },
           cliente: { id: "cliente-2", name: "Cliente 2", email: "c2@x.com" },
         },
       ],
@@ -244,5 +244,74 @@ describe("AprovacoesPage", () => {
     expect(
       screen.queryByRole("region", { name: /cadastros sem termo aceito/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it("comprovação de desafio encerrado: badge, sem Aprovar e com Descartar", async () => {
+    vi.mocked(listarPendentes).mockResolvedValue([]);
+    vi.mocked(listarComprovacoesPendentes).mockResolvedValue({
+      itens: [
+        {
+          id: "m1",
+          cliente: { id: "c1", name: "Ana", email: "ana@x.com" },
+          item: {
+            descricao: "Ida à academia",
+            pontos: 10,
+            categoria: { desafio: { titulo: "Glow Up", ativo: false } },
+          },
+          fotoUrl: null,
+        },
+      ],
+      participacoesSurpresa: [
+        {
+          id: "p1",
+          cliente: { id: "c2", name: "Bia", email: "bia@x.com" },
+          desafioSurpresa: { titulo: "Corrida 5km", pontos: 50, desafio: { ativo: false } },
+          fotoUrl: null,
+        },
+      ],
+    } as never);
+    vi.mocked(rejeitarMarcacaoItem).mockResolvedValue(undefined);
+    vi.mocked(rejeitarParticipacao).mockResolvedValue(undefined);
+
+    render(await AprovacoesPage());
+
+    expect(screen.getAllByText("Desafio encerrado")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: /aprovar/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /rejeitar/i })).not.toBeInTheDocument();
+
+    const [descartarItem, descartarSurpresa] = screen.getAllByRole("button", { name: "Descartar" });
+    fireEvent.click(descartarItem);
+    await confirmarDialogo(/O desafio já foi encerrado/);
+    await waitFor(() => expect(rejeitarMarcacaoItem).toHaveBeenCalledWith("m1"));
+
+    fireEvent.click(descartarSurpresa);
+    await confirmarDialogo(/a cliente não é avisada/);
+    await waitFor(() => expect(rejeitarParticipacao).toHaveBeenCalledWith("p1"));
+  });
+
+  it("comprovação de desafio ativo continua com Aprovar e Rejeitar, sem badge", async () => {
+    vi.mocked(listarPendentes).mockResolvedValue([]);
+    vi.mocked(listarComprovacoesPendentes).mockResolvedValue({
+      itens: [
+        {
+          id: "m1",
+          cliente: { id: "c1", name: "Ana", email: "ana@x.com" },
+          item: {
+            descricao: "Ida à academia",
+            pontos: 10,
+            categoria: { desafio: { titulo: "Glow Up", ativo: true } },
+          },
+          fotoUrl: null,
+        },
+      ],
+      participacoesSurpresa: [],
+    } as never);
+
+    render(await AprovacoesPage());
+
+    expect(screen.queryByText("Desafio encerrado")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /aprovar/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rejeitar" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Descartar" })).not.toBeInTheDocument();
   });
 });

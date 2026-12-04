@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { requererAcessoPainel } from "@/lib/auth/requerer-acesso-painel";
 import { apagarObjetoEmMelhorEsforco } from "@/lib/storage/objetos";
 import { AppError, executarAction } from "@/lib/actions/executar-action";
+import { MENSAGEM_APROVAR_DESAFIO_ENCERRADO } from "@/lib/desafios/desafio-encerrado";
 
 // Só chamar depois que o banco confirmou a remoção dos registros.
 async function apagarComprovantes(chaves: string[], contexto: string) {
@@ -298,18 +299,26 @@ export async function aprovarParticipacao(participacaoId: string) {
     // registro na mesma escrita e o objeto é apagado depois.
     const anterior = await prisma.participacaoSurpresa.findUniqueOrThrow({
       where: { id: participacaoId },
+      include: { desafioSurpresa: { include: { desafio: { select: { ativo: true } } } } },
     });
 
-    const participacao = await prisma.participacaoSurpresa.update({
-      where: { id: participacaoId },
+    if (!anterior.desafioSurpresa.desafio.ativo) {
+      throw new AppError(MENSAGEM_APROVAR_DESAFIO_ENCERRADO);
+    }
+
+    // Desafio ativo no where: encerrar no meio não deixa passar a aprovação.
+    const { count } = await prisma.participacaoSurpresa.updateMany({
+      where: { id: participacaoId, desafioSurpresa: { desafio: { ativo: true } } },
       data: {
         validado: true,
         validadoPor: session.user.id,
         validadoEm: new Date(),
         fotoChave: null,
       },
-      include: { desafioSurpresa: true },
     });
+    if (count !== 1) {
+      throw new AppError(MENSAGEM_APROVAR_DESAFIO_ENCERRADO);
+    }
 
     if (anterior.fotoChave) {
       await apagarObjetoEmMelhorEsforco(
@@ -318,12 +327,12 @@ export async function aprovarParticipacao(participacaoId: string) {
       );
     }
 
-    const clienteAprovadaId = participacao.clienteId;
+    const clienteAprovadaId = anterior.clienteId;
     agendarNotificacao(() =>
       notificar({ destinatarioId: clienteAprovadaId, tipo: "FOTO_DESAFIO_APROVADA", link: "/cliente/desafios" }),
     );
 
-    revalidatePath(`/painel/desafios/${participacao.desafioSurpresa.desafioId}`);
+    revalidatePath(`/painel/desafios/${anterior.desafioSurpresa.desafioId}`);
     revalidatePath("/painel/aprovacoes");
   });
 }
@@ -334,7 +343,7 @@ export async function rejeitarParticipacao(participacaoId: string) {
 
     const participacao = await prisma.participacaoSurpresa.delete({
       where: { id: participacaoId },
-      include: { desafioSurpresa: true },
+      include: { desafioSurpresa: { include: { desafio: { select: { ativo: true } } } } },
     });
 
     if (participacao.fotoChave) {
@@ -344,10 +353,14 @@ export async function rejeitarParticipacao(participacaoId: string) {
       );
     }
 
-    const clienteRejeitadaId = participacao.clienteId;
-    agendarNotificacao(() =>
-      notificar({ destinatarioId: clienteRejeitadaId, tipo: "FOTO_DESAFIO_REJEITADA", link: "/cliente/desafios" }),
-    );
+    // Desafio encerrado: a participação é só descartada. O aviso de rejeição
+    // convida a reenviar, o que não dá mais.
+    if (participacao.desafioSurpresa.desafio.ativo) {
+      const clienteRejeitadaId = participacao.clienteId;
+      agendarNotificacao(() =>
+        notificar({ destinatarioId: clienteRejeitadaId, tipo: "FOTO_DESAFIO_REJEITADA", link: "/cliente/desafios" }),
+      );
+    }
 
     revalidatePath(`/painel/desafios/${participacao.desafioSurpresa.desafioId}`);
     revalidatePath("/painel/aprovacoes");

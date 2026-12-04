@@ -5,6 +5,7 @@ vi.mock("@/lib/auth/requerer-acesso-painel", () => ({
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cancelarDialogo } from "@/test-utils/dialogo-confirmacao";
 import DesafiosPage from "./page";
 import { listarDesafios } from "./queries";
 import { listarEmblemas } from "./emblemas/queries";
@@ -128,5 +129,28 @@ describe("DesafiosPage", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("Acesso negado"),
     );
+  });
+
+  it.each([
+    [0, /^Encerrar o desafio "Glow Up"\? Ele deixa de ser a edição ativa\.$/],
+    [1, /Há 1 comprovação pendente neste desafio; depois de encerrar, só reabrindo o desafio para aprovar\./],
+    [3, /Há 3 comprovações pendentes neste desafio; depois de encerrar, só reabrindo o desafio para aprovar\./],
+  ])("a confirmação do Encerrar mostra %i comprovação(ões) pendente(s)", async (pendentes, mensagem) => {
+    vi.mocked(listarDesafios).mockResolvedValue([
+      {
+        id: "d1",
+        titulo: "Glow Up",
+        ativo: true,
+        dataInicio: new Date("2026-09-01"),
+        dataFim: new Date("2026-09-30"),
+        _count: { categorias: 0 },
+        comprovacoesPendentes: pendentes,
+      },
+    ] as never);
+
+    render(await DesafiosPage());
+    fireEvent.click(screen.getByRole("button", { name: /encerrar/i }));
+
+    await cancelarDialogo(mensagem);
   });
 });

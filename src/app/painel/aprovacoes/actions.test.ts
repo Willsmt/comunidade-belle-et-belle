@@ -9,7 +9,8 @@ const {
   mockUpsert,
   mockTransaction,
   mockMarcacaoFindUniqueOrThrow,
-  mockMarcacaoUpdate,
+  mockMarcacaoUpdateMany,
+  mockMarcacaoFindUnique,
   mockMarcacaoDelete,
   mockApagarObjeto,
   mockVerificarConquistasBonus,
@@ -23,7 +24,8 @@ const {
   mockUpsert: vi.fn(),
   mockTransaction: vi.fn(),
   mockMarcacaoFindUniqueOrThrow: vi.fn(),
-  mockMarcacaoUpdate: vi.fn(),
+  mockMarcacaoUpdateMany: vi.fn(),
+  mockMarcacaoFindUnique: vi.fn(),
   mockMarcacaoDelete: vi.fn(),
   mockApagarObjeto: vi.fn(),
   mockVerificarConquistasBonus: vi.fn(),
@@ -76,7 +78,8 @@ vi.mock("@/lib/prisma", () => ({
     usuarioPapel: { upsert: mockUpsert },
     marcacaoItem: {
       findUniqueOrThrow: mockMarcacaoFindUniqueOrThrow,
-      update: mockMarcacaoUpdate,
+      findUnique: mockMarcacaoFindUnique,
+      updateMany: mockMarcacaoUpdateMany,
       delete: mockMarcacaoDelete,
     },
     $transaction: mockTransaction,
@@ -212,7 +215,8 @@ describe("aprovarMarcacaoItem", () => {
   beforeEach(() => {
     mockRequererAcesso.mockReset();
     mockMarcacaoFindUniqueOrThrow.mockReset();
-    mockMarcacaoUpdate.mockReset();
+    mockMarcacaoUpdateMany.mockReset().mockResolvedValue({ count: 1 });
+    mockMarcacaoFindUnique.mockReset();
     mockApagarObjeto.mockReset().mockResolvedValue(undefined);
     mockApagarObjeto.mockReset();
     mockVerificarConquistasBonus.mockReset();
@@ -224,7 +228,7 @@ describe("aprovarMarcacaoItem", () => {
     mockRequererAcesso.mockRejectedValue(new AppError("Acesso negado"));
 
     await expect(aprovarMarcacaoItem("m1")).rejects.toThrow("Acesso negado");
-    expect(mockMarcacaoUpdate).not.toHaveBeenCalled();
+    expect(mockMarcacaoUpdateMany).not.toHaveBeenCalled();
   });
 
   it("rejeita marcação já aprovada", async () => {
@@ -235,13 +239,13 @@ describe("aprovarMarcacaoItem", () => {
       clienteId: "cliente-1",
       data: new Date("2026-09-05"),
       fotoChave: null,
-      item: { categoria: { desafioId: "d1" } },
+      item: { categoria: { desafioId: "d1", desafio: { ativo: true } } },
     });
 
     await expect(aprovarMarcacaoItem("m1")).rejects.toThrow(
       "Essa marcação já foi aprovada",
     );
-    expect(mockMarcacaoUpdate).not.toHaveBeenCalled();
+    expect(mockMarcacaoUpdateMany).not.toHaveBeenCalled();
   });
 
 
@@ -253,13 +257,13 @@ describe("aprovarMarcacaoItem", () => {
       clienteId: "cliente-1",
       data: new Date("2026-09-05"),
       fotoChave: null,
-      item: { categoria: { desafioId: "d1" } },
+      item: { categoria: { desafioId: "d1", desafio: { ativo: true } } },
     });
 
     await expect(aprovarMarcacaoItem("m1")).rejects.toThrow(
       "Essa marcação já foi aprovada",
     );
-    expect(mockMarcacaoUpdate).not.toHaveBeenCalled();
+    expect(mockMarcacaoUpdateMany).not.toHaveBeenCalled();
 
     await executarTarefasAgendadas();
     expect(mockNotificar).not.toHaveBeenCalled();
@@ -273,14 +277,18 @@ describe("aprovarMarcacaoItem", () => {
       clienteId: "cliente-1",
       data: new Date("2026-09-05"),
       fotoChave: "comprovantes-item/cliente-1/abc.webp",
-      item: { categoria: { desafioId: "d1" } },
+      item: { categoria: { desafioId: "d1", desafio: { ativo: true } } },
     });
-    mockMarcacaoUpdate.mockResolvedValue({});
+    
 
     await aprovarMarcacaoItem("m1");
 
-    expect(mockMarcacaoUpdate).toHaveBeenCalledWith({
-      where: { id: "m1" },
+    expect(mockMarcacaoUpdateMany).toHaveBeenCalledWith({
+      where: {
+        id: "m1",
+        validado: false,
+        item: { categoria: { desafio: { ativo: true } } },
+      },
       data: {
         validado: true,
         validadoPor: "patty-1",
@@ -314,14 +322,18 @@ describe("aprovarMarcacaoItem", () => {
       clienteId: "cliente-1",
       data: new Date("2026-09-05"),
       fotoChave: "comprovantes-item/cliente-1/abc.webp",
-      item: { categoria: { desafioId: "d1" } },
+      item: { categoria: { desafioId: "d1", desafio: { ativo: true } } },
     });
-    mockMarcacaoUpdate.mockResolvedValue({});
+    
 
     await aprovarMarcacaoItem("m1");
 
-    expect(mockMarcacaoUpdate).toHaveBeenCalledWith({
-      where: { id: "m1" },
+    expect(mockMarcacaoUpdateMany).toHaveBeenCalledWith({
+      where: {
+        id: "m1",
+        validado: false,
+        item: { categoria: { desafio: { ativo: true } } },
+      },
       data: {
         validado: true,
         validadoPor: "patty-1",
@@ -358,11 +370,12 @@ describe("aprovarMarcacaoItem", () => {
       clienteId: "cliente-1",
       data: new Date("2026-09-05"),
       fotoChave: "comprovantes-item/cliente-1/abc.webp",
-      item: { categoria: { desafioId: "d1" } },
+      item: { categoria: { desafioId: "d1", desafio: { ativo: true } } },
     });
     const ordem: string[] = [];
-    mockMarcacaoUpdate.mockImplementation(async () => {
+    mockMarcacaoUpdateMany.mockImplementation(async () => {
       ordem.push("banco");
+      return { count: 1 };
     });
     mockApagarObjeto.mockImplementation(async () => {
       ordem.push("r2");
@@ -370,7 +383,7 @@ describe("aprovarMarcacaoItem", () => {
 
     await aprovarMarcacaoItem("m1");
 
-    expect(mockMarcacaoUpdate).toHaveBeenCalledWith(
+    expect(mockMarcacaoUpdateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ fotoChave: null }),
       }),
@@ -386,14 +399,62 @@ describe("aprovarMarcacaoItem", () => {
       clienteId: "cliente-1",
       data: new Date("2026-09-05"),
       fotoChave: null,
-      item: { categoria: { desafioId: "d1" } },
+      item: { categoria: { desafioId: "d1", desafio: { ativo: true } } },
     });
-    mockMarcacaoUpdate.mockResolvedValue({});
+    
 
     await aprovarMarcacaoItem("m1");
 
     expect(mockApagarObjeto).not.toHaveBeenCalled();
   });
+  it("desafio encerrado: recusa com AppError, sem escrever, apagar foto nem avisar", async () => {
+    mockRequererAcesso.mockResolvedValue({ user: { id: "patty-1" } });
+    mockMarcacaoFindUniqueOrThrow.mockResolvedValue({
+      id: "m1",
+      validado: false,
+      clienteId: "cliente-1",
+      data: new Date("2026-09-05"),
+      fotoChave: "comprovantes-item/cliente-1/abc.webp",
+      item: { categoria: { desafioId: "d1", desafio: { ativo: false } } },
+    });
+
+    await expect(aprovarMarcacaoItem("m1")).rejects.toThrow(
+      "Este desafio já foi encerrado. Reabra o desafio para aprovar.",
+    );
+    await executarTarefasAgendadas();
+
+    expect(mockMarcacaoUpdateMany).not.toHaveBeenCalled();
+    expect(mockApagarObjeto).not.toHaveBeenCalled();
+    expect(mockVerificarConquistasBonus).not.toHaveBeenCalled();
+    expect(mockNotificar).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [false, "Este desafio já foi encerrado. Reabra o desafio para aprovar."],
+    [true, "Essa marcação já foi aprovada"],
+  ])(
+    "escrita condicional sem efeito (encerrado ou aprovado no meio, validado=%s): AppError, sem efeitos",
+    async (validadoAgora, mensagem) => {
+      mockRequererAcesso.mockResolvedValue({ user: { id: "patty-1" } });
+      mockMarcacaoFindUniqueOrThrow.mockResolvedValue({
+        id: "m1",
+        validado: false,
+        clienteId: "cliente-1",
+        data: new Date("2026-09-05"),
+        fotoChave: "comprovantes-item/cliente-1/abc.webp",
+        item: { categoria: { desafioId: "d1", desafio: { ativo: true } } },
+      });
+      mockMarcacaoUpdateMany.mockResolvedValue({ count: 0 });
+      mockMarcacaoFindUnique.mockResolvedValue({ validado: validadoAgora });
+
+      await expect(aprovarMarcacaoItem("m1")).rejects.toThrow(mensagem);
+      await executarTarefasAgendadas();
+
+      expect(mockApagarObjeto).not.toHaveBeenCalled();
+      expect(mockVerificarConquistasBonus).not.toHaveBeenCalled();
+      expect(mockNotificar).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("rejeitarMarcacaoItem", () => {
@@ -417,6 +478,7 @@ describe("rejeitarMarcacaoItem", () => {
     mockMarcacaoFindUniqueOrThrow.mockResolvedValue({
       id: "m1",
       fotoChave: "comprovantes-item/cliente-1/abc.webp",
+      item: { categoria: { desafio: { ativo: true } } },
     });
     mockMarcacaoDelete.mockResolvedValue({});
 
@@ -437,6 +499,7 @@ describe("rejeitarMarcacaoItem", () => {
     mockMarcacaoFindUniqueOrThrow.mockResolvedValue({
       id: "m1",
       fotoChave: "comprovantes-item/cliente-1/abc.webp",
+      item: { categoria: { desafio: { ativo: true } } },
     });
     mockMarcacaoDelete.mockResolvedValue({});
 
@@ -460,6 +523,7 @@ describe("rejeitarMarcacaoItem", () => {
     mockMarcacaoFindUniqueOrThrow.mockResolvedValue({
       id: "m1",
       fotoChave: "comprovantes-item/cliente-1/abc.webp",
+      item: { categoria: { desafio: { ativo: true } } },
     });
     const ordem: string[] = [];
     mockMarcacaoDelete.mockImplementation(async () => {
@@ -479,6 +543,7 @@ describe("rejeitarMarcacaoItem", () => {
     mockMarcacaoFindUniqueOrThrow.mockResolvedValue({
       id: "m1",
       fotoChave: "comprovantes-item/cliente-1/abc.webp",
+      item: { categoria: { desafio: { ativo: true } } },
     });
     mockMarcacaoDelete.mockRejectedValue(new Error("falha no banco"));
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -490,11 +555,36 @@ describe("rejeitarMarcacaoItem", () => {
 
   it("não apaga foto quando a marcação não tinha nenhuma", async () => {
     mockRequererAcesso.mockResolvedValue({ user: { id: "patty-1" } });
-    mockMarcacaoFindUniqueOrThrow.mockResolvedValue({ id: "m1", fotoChave: null });
+    mockMarcacaoFindUniqueOrThrow.mockResolvedValue({
+      id: "m1",
+      fotoChave: null,
+      item: { categoria: { desafio: { ativo: true } } },
+    });
     mockMarcacaoDelete.mockResolvedValue({});
 
     await rejeitarMarcacaoItem("m1");
 
     expect(mockApagarObjeto).not.toHaveBeenCalled();
+  });
+
+  it("desafio encerrado: descarta (apaga a marcação e a foto) sem avisar a cliente", async () => {
+    mockRequererAcesso.mockResolvedValue({ user: { id: "patty-1" } });
+    mockMarcacaoFindUniqueOrThrow.mockResolvedValue({
+      id: "m1",
+      clienteId: "cliente-1",
+      fotoChave: "comprovantes-item/cliente-1/abc.webp",
+      item: { categoria: { desafio: { ativo: false } } },
+    });
+    mockMarcacaoDelete.mockResolvedValue({});
+
+    await rejeitarMarcacaoItem("m1");
+    await executarTarefasAgendadas();
+
+    expect(mockMarcacaoDelete).toHaveBeenCalledWith({ where: { id: "m1" } });
+    expect(mockApagarObjeto).toHaveBeenCalledWith(
+      "comprovantes-item/cliente-1/abc.webp",
+      expect.any(String),
+    );
+    expect(mockNotificar).not.toHaveBeenCalled();
   });
 });

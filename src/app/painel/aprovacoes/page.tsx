@@ -15,6 +15,15 @@ import { Badge } from "@/components/ui/badge";
 import { ImagemSensivel } from "@/components/imagem-sensivel";
 import { requererAcessoPainelOuRedirecionar } from "@/lib/auth/requerer-acesso-painel";
 
+// Comprovação de desafio encerrado não pode mais ser aprovada (o resultado
+// está congelado): só descartar, sem avisar a cliente.
+const MENSAGEM_DESCARTAR =
+  "Descartar essa comprovação? O desafio já foi encerrado, então ela é removida sem pontuar e a cliente não é avisada.";
+
+function BadgeDesafioEncerrado() {
+  return <Badge variant="outline">Desafio encerrado</Badge>;
+}
+
 // Só a contagem: quem ainda não aceitou o termo não tem nome, email nem foto
 // expostos à gestão, e não pode ser aprovado.
 function AvisoCadastrosSemTermo({ total }: { total: number }) {
@@ -106,8 +115,9 @@ export default async function AprovacoesPage() {
                         {marcacao.item.descricao} · {marcacao.item.pontos} pts
                       </Badge>
                     </div>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="flex items-center gap-2 text-xs text-muted-foreground">
                       {marcacao.item.categoria.desafio.titulo}
+                      {!marcacao.item.categoria.desafio.ativo && <BadgeDesafioEncerrado />}
                     </p>
                     {marcacao.fotoUrl && (
                       <FotoComZoom
@@ -126,12 +136,22 @@ export default async function AprovacoesPage() {
                       </FotoComZoom>
                     )}
                     <div className="flex items-center gap-2">
-                      <BotaoAprovarMarcacaoItem marcacaoId={marcacao.id} />
-                      <BotaoComConfirmacao
-                        label="Rejeitar"
-                        mensagemConfirmacao="Rejeitar essa comprovação? A marcação será removida e a cliente pode marcar de novo."
-                        action={rejeitarMarcacaoItem.bind(null, marcacao.id)}
-                      />
+                      {marcacao.item.categoria.desafio.ativo ? (
+                        <>
+                          <BotaoAprovarMarcacaoItem marcacaoId={marcacao.id} />
+                          <BotaoComConfirmacao
+                            label="Rejeitar"
+                            mensagemConfirmacao="Rejeitar essa comprovação? A marcação será removida e a cliente pode marcar de novo."
+                            action={rejeitarMarcacaoItem.bind(null, marcacao.id)}
+                          />
+                        </>
+                      ) : (
+                        <BotaoComConfirmacao
+                          label="Descartar"
+                          mensagemConfirmacao={MENSAGEM_DESCARTAR}
+                          action={rejeitarMarcacaoItem.bind(null, marcacao.id)}
+                        />
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -158,6 +178,11 @@ export default async function AprovacoesPage() {
                         {participacao.desafioSurpresa.pontos} pts
                       </Badge>
                     </div>
+                    {!participacao.desafioSurpresa.desafio.ativo && (
+                      <p className="text-xs text-muted-foreground">
+                        <BadgeDesafioEncerrado />
+                      </p>
+                    )}
                     {participacao.fotoUrl && (
                       <FotoComZoom
                         src={participacao.fotoUrl}
@@ -175,12 +200,22 @@ export default async function AprovacoesPage() {
                       </FotoComZoom>
                     )}
                     <div className="flex items-center gap-2">
-                      <BotaoAprovarParticipacao participacaoId={participacao.id} />
-                      <BotaoComConfirmacao
-                        label="Rejeitar"
-                        mensagemConfirmacao="Rejeitar essa participação? Ela será removida e a cliente pode enviar de novo."
-                        action={rejeitarParticipacao.bind(null, participacao.id)}
-                      />
+                      {participacao.desafioSurpresa.desafio.ativo ? (
+                        <>
+                          <BotaoAprovarParticipacao participacaoId={participacao.id} />
+                          <BotaoComConfirmacao
+                            label="Rejeitar"
+                            mensagemConfirmacao="Rejeitar essa participação? Ela será removida e a cliente pode enviar de novo."
+                            action={rejeitarParticipacao.bind(null, participacao.id)}
+                          />
+                        </>
+                      ) : (
+                        <BotaoComConfirmacao
+                          label="Descartar"
+                          mensagemConfirmacao={MENSAGEM_DESCARTAR}
+                          action={rejeitarParticipacao.bind(null, participacao.id)}
+                        />
+                      )}
                     </div>
                   </CardContent>
                 </Card>

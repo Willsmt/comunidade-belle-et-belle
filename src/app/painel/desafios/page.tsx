@@ -9,6 +9,18 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { requererAcessoPainelOuRedirecionar } from "@/lib/auth/requerer-acesso-painel";
 
+function mensagemEncerrar(titulo: string, pendentes: number) {
+  const base = `Encerrar o desafio "${titulo}"? Ele deixa de ser a edição ativa.`;
+  if (pendentes === 0) {
+    return base;
+  }
+  const quantas =
+    pendentes === 1
+      ? "Há 1 comprovação pendente neste desafio"
+      : `Há ${pendentes} comprovações pendentes neste desafio`;
+  return `${base} ${quantas}; depois de encerrar, só reabrindo o desafio para aprovar.`;
+}
+
 export default async function DesafiosPage() {
   await requererAcessoPainelOuRedirecionar();
 
@@ -74,7 +86,7 @@ export default async function DesafiosPage() {
                   {desafio.ativo ? (
                     <BotaoComConfirmacao
                       label="Encerrar"
-                      mensagemConfirmacao={`Encerrar o desafio "${desafio.titulo}"? Ele deixa de ser a edição ativa.`}
+                      mensagemConfirmacao={mensagemEncerrar(desafio.titulo, desafio.comprovacoesPendentes)}
                       action={encerrarDesafio.bind(null, desafio.id)}
                     />
                   ) : (

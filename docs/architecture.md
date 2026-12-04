@@ -111,11 +111,11 @@ Telas do painel cobertas pela variante de leitura (page e queries):
 
 | Rota | `page.tsx` | Funções de `queries.ts` |
 | --- | --- | --- |
-| `/painel/aprovacoes` | sim | `listarPendentes`, `listarComprovacoesPendentes` |
+| `/painel/aprovacoes` | sim | `listarPendentes`, `contarCadastrosSemTermo`, `listarComprovacoesPendentes` |
 | `/painel/membros` | sim | `listarMembros`, `contarAdminsGestorasAtivos` |
 | `/painel/membros/[membroId]` | sim | `obterMembro`, `obterCicloAtivo`, `listarHistoricoCiclos` |
 | `/painel/vinculos` | sim | `listarVinculos`, `listarClientesEParcerias` |
-| `/painel/desafios` | sim | `listarDesafios` |
+| `/painel/desafios` | sim | `listarDesafios` (inclui `comprovacoesPendentes` do desafio ativo, mostrado na confirmação do Encerrar) |
 | `/painel/desafios/[desafioId]` | sim | `obterDesafioComCategorias` |
 | `/painel/desafios/emblemas` | sim | `listarEmblemas` |
 | `/painel/pacotes` | sim | `listarTiposSessao`, `listarTiposPacote` |
@@ -298,7 +298,7 @@ Casos particulares que vale conhecer:
 - **`atualizarPerfil`/`atualizarPerfilParceria`** leem o perfil atual (para saber a chave antiga) dentro do mesmo `try` do `upsert`: qualquer falha de banco nessa etapa apaga a foto nova. O `update` de `User.name` em `atualizarPerfil` roda depois e fora desse `try`.
 - **`deletarMembro`** primeiro chama `listarChavesDoUsuario(userId)` — que junta, num `Set` (sem duplicatas), as chaves de `Perfil`, `PerfilParceria`, `FotoEvolucao`, `JornadaDesafio` (antes e depois), `ParticipacaoSurpresa`, `MarcacaoItem` (com `fotoChave` não nula), `Post` e `PlanoRecebido` — porque o `onDelete: Cascade` do `user.delete` apaga essas linhas. Só depois do `user.delete` confirmado é que as chaves são apagadas em paralelo (`Promise.all`) pelo helper. A deduplicação evita apagar duas vezes a mesma chave (ex.: um post que reaproveita uma foto de evolução tem a mesma `imagemChave` da foto).
 
-- **Aprovação de comprovante "esvazia" a chave.** `aprovarMarcacaoItem` e `aprovarParticipacao` gravam `validado: true` **e** `fotoChave: null` no mesmo `update`, e só depois apagam o objeto — o registro aprovado nunca fica apontando para uma foto que já saiu do bucket. As rejeições apagam o registro inteiro e depois a foto.
+- **Aprovação de comprovante "esvazia" a chave.** `aprovarMarcacaoItem` e `aprovarParticipacao` gravam `validado: true` **e** `fotoChave: null` na mesma escrita (`updateMany` condicionado a desafio ativo), e só depois apagam o objeto — o registro aprovado nunca fica apontando para uma foto que já saiu do bucket. As rejeições apagam o registro inteiro e depois a foto.
 - **Remoções em cascata da gestora.** `removerCategoria`, `removerItem` e `removerDesafioSurpresa` seguem o mesmo raciocínio de `deletarMembro`: um `findMany` com `fotoChave: { not: null }` lista os comprovantes que o cascade vai levar, o `delete` roda, e só então `apagarComprovantes` (helper interno de `src/app/painel/desafios/[desafioId]/actions.ts`) apaga os objetos em paralelo com `apagarObjetoEmMelhorEsforco`.
 
 **Regra para código novo:** todo caminho que suba um objeto ao R2 e grave a chave no banco deve seguir um desses três formatos — compensar o upload se o banco falhar, apagar o objeto antigo só depois do banco confirmar a troca, e apagar do R2 só depois de apagar do banco — sempre usando `apagarObjetoEmMelhorEsforco` com um `contexto` descritivo.

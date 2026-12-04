@@ -37,7 +37,7 @@ export async function listarComprovacoesPendentes() {
           select: {
             descricao: true,
             pontos: true,
-            categoria: { select: { desafio: { select: { titulo: true } } } },
+            categoria: { select: { desafio: { select: { titulo: true, ativo: true } } } },
           },
         },
         cliente: { select: { id: true, name: true, email: true } },
@@ -47,7 +47,9 @@ export async function listarComprovacoesPendentes() {
       where: { validado: false },
       orderBy: { criadoEm: "asc" },
       include: {
-        desafioSurpresa: { select: { titulo: true, pontos: true } },
+        desafioSurpresa: {
+          select: { titulo: true, pontos: true, desafio: { select: { ativo: true } } },
+        },
         cliente: { select: { id: true, name: true, email: true } },
       },
     }),

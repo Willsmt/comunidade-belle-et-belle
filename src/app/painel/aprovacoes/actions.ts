@@ -12,6 +12,7 @@ import {
   verificarConquistasRankingSemanal,
 } from "@/lib/desafios/conquistas";
 import { AppError, executarAction } from "@/lib/actions/executar-action";
+import { MENSAGEM_APROVAR_DESAFIO_ENCERRADO } from "@/lib/desafios/desafio-encerrado";
 
 // Aprovar/rejeitar só vale para quem está na fila: conta PENDENTE que já
 // aceitou o termo (mesmo critério de listarPendentes). A condição vai no
@@ -80,15 +81,26 @@ export async function aprovarMarcacaoItem(marcacaoId: string) {
 
     const marcacao = await prisma.marcacaoItem.findUniqueOrThrow({
       where: { id: marcacaoId },
-      include: { item: { include: { categoria: true } } },
+      include: {
+        item: { include: { categoria: { include: { desafio: { select: { ativo: true } } } } } },
+      },
     });
 
     if (marcacao.validado) {
       throw new AppError("Essa marcação já foi aprovada");
     }
+    if (!marcacao.item.categoria.desafio.ativo) {
+      throw new AppError(MENSAGEM_APROVAR_DESAFIO_ENCERRADO);
+    }
 
-    await prisma.marcacaoItem.update({
-      where: { id: marcacaoId },
+    // Desafio ativo e marcação pendente vão no where: encerrar no meio não
+    // deixa passar uma aprovação depois do resultado congelado.
+    const { count } = await prisma.marcacaoItem.updateMany({
+      where: {
+        id: marcacaoId,
+        validado: false,
+        item: { categoria: { desafio: { ativo: true } } },
+      },
       data: {
         validado: true,
         validadoPor: session.user.id,
@@ -96,6 +108,15 @@ export async function aprovarMarcacaoItem(marcacaoId: string) {
         fotoChave: null,
       },
     });
+    if (count !== 1) {
+      const atual = await prisma.marcacaoItem.findUnique({
+        where: { id: marcacaoId },
+        select: { validado: true },
+      });
+      throw new AppError(
+        atual?.validado ? "Essa marcação já foi aprovada" : MENSAGEM_APROVAR_DESAFIO_ENCERRADO,
+      );
+    }
 
     if (marcacao.fotoChave) {
       await apagarObjetoEmMelhorEsforco(
@@ -124,6 +145,9 @@ export async function rejeitarMarcacaoItem(marcacaoId: string) {
 
     const marcacao = await prisma.marcacaoItem.findUniqueOrThrow({
       where: { id: marcacaoId },
+      include: {
+        item: { select: { categoria: { select: { desafio: { select: { ativo: true } } } } } },
+      },
     });
 
     await prisma.marcacaoItem.delete({ where: { id: marcacaoId } });
@@ -135,10 +159,14 @@ export async function rejeitarMarcacaoItem(marcacaoId: string) {
       );
     }
 
-    const clienteRejeitadaId = marcacao.clienteId;
-    agendarNotificacao(() =>
-      notificar({ destinatarioId: clienteRejeitadaId, tipo: "FOTO_DESAFIO_REJEITADA", link: "/cliente/desafios" }),
-    );
+    // Desafio encerrado: a comprovação é só descartada. O aviso de rejeição
+    // convida a reenviar, o que não dá mais.
+    if (marcacao.item.categoria.desafio.ativo) {
+      const clienteRejeitadaId = marcacao.clienteId;
+      agendarNotificacao(() =>
+        notificar({ destinatarioId: clienteRejeitadaId, tipo: "FOTO_DESAFIO_REJEITADA", link: "/cliente/desafios" }),
+      );
+    }
 
     revalidatePath("/painel/aprovacoes");
     revalidatePath("/cliente/desafios");
