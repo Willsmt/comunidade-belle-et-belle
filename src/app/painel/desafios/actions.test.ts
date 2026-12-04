@@ -9,6 +9,10 @@ const {
   mockVerificarConquistaRankingGeral,
   mockVerificarConquistasRankingSemanal,
   mockRevalidatePath,
+  mockTransaction,
+  mockDeleteMany,
+  mockCreateMany,
+  mockCalcularPontuacao,
 } = vi.hoisted(() => ({
   mockRequererAcessoPainel: vi.fn(),
   mockFindFirst: vi.fn(),
@@ -17,6 +21,10 @@ const {
   mockVerificarConquistaRankingGeral: vi.fn(),
   mockVerificarConquistasRankingSemanal: vi.fn(),
   mockRevalidatePath: vi.fn(),
+  mockTransaction: vi.fn(),
+  mockDeleteMany: vi.fn(),
+  mockCreateMany: vi.fn(),
+  mockCalcularPontuacao: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/requerer-acesso-painel", () => ({
@@ -59,13 +67,28 @@ beforeEach(() => {
 });
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { desafio: { findFirst: mockFindFirst, create: mockCreate, update: mockUpdate } },
+  prisma: {
+    desafio: { findFirst: mockFindFirst, create: mockCreate, update: mockUpdate },
+    resultadoDesafio: { deleteMany: mockDeleteMany, createMany: mockCreateMany },
+    $transaction: mockTransaction,
+  },
 }));
 vi.mock("@/lib/desafios/conquistas", () => ({
   verificarConquistaRankingGeral: mockVerificarConquistaRankingGeral,
   verificarConquistasRankingSemanal: mockVerificarConquistasRankingSemanal,
 }));
+vi.mock("@/lib/desafios/pontuacao", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/desafios/pontuacao")>()),
+  calcularPontuacao: mockCalcularPontuacao,
+}));
 vi.mock("next/cache", () => ({ revalidatePath: mockRevalidatePath }));
+
+beforeEach(() => {
+  mockTransaction.mockReset().mockImplementation((ops: unknown[]) => Promise.all(ops));
+  mockDeleteMany.mockReset().mockResolvedValue({ count: 0 });
+  mockCreateMany.mockReset().mockResolvedValue({ count: 0 });
+  mockCalcularPontuacao.mockReset().mockResolvedValue([]);
+});
 
 import { criarDesafio, encerrarDesafio, reabrirDesafio } from "./actions";
 
@@ -291,6 +314,63 @@ describe("encerrarDesafio", () => {
     expect(mockVerificarConquistaRankingGeral).toHaveBeenCalledWith("d1");
     expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/desafios");
   });
+
+  it("congela a classificação na mesma transação, com posição de competição em empates", async () => {
+    mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
+    mockUpdate.mockResolvedValue({});
+    mockCalcularPontuacao.mockResolvedValue([
+      { clienteId: "c1", pontos: 10 },
+      { clienteId: "c2", pontos: 10 },
+      { clienteId: "c3", pontos: 5 },
+    ]);
+
+    await encerrarDesafio("d1");
+
+    expect(mockCalcularPontuacao).toHaveBeenCalledWith("d1");
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(mockTransaction.mock.calls[0][0]).toHaveLength(3);
+    expect(mockDeleteMany).toHaveBeenCalledWith({ where: { desafioId: "d1" } });
+    expect(mockCreateMany).toHaveBeenCalledWith({
+      data: [
+        { desafioId: "d1", clienteId: "c1", pontos: 10, posicao: 1 },
+        { desafioId: "d1", clienteId: "c2", pontos: 10, posicao: 1 },
+        { desafioId: "d1", clienteId: "c3", pontos: 5, posicao: 3 },
+      ],
+    });
+  });
+
+  it("grava lista vazia quando ninguém pontuou", async () => {
+    mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
+    mockUpdate.mockResolvedValue({});
+
+    await encerrarDesafio("d1");
+
+    expect(mockCreateMany).toHaveBeenCalledWith({ data: [] });
+  });
+
+  it("apaga o resultado anterior antes de gravar (encerrar de novo é idempotente)", async () => {
+    mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
+    mockUpdate.mockResolvedValue({});
+    mockCalcularPontuacao.mockResolvedValue([{ clienteId: "c1", pontos: 3 }]);
+
+    await encerrarDesafio("d1");
+
+    expect(mockDeleteMany.mock.invocationCallOrder[0]).toBeLessThan(
+      mockCreateMany.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("não encerra nem concede emblemas se o cálculo da pontuação falhar", async () => {
+    mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
+    mockCalcularPontuacao.mockRejectedValue(new Error("falha no banco"));
+
+    await encerrarDesafio("d1").catch(() => {});
+
+    expect(mockTransaction).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockVerificarConquistasRankingSemanal).not.toHaveBeenCalled();
+    expect(mockVerificarConquistaRankingGeral).not.toHaveBeenCalled();
+  });
 });
 
 describe("reabrirDesafio", () => {
@@ -340,5 +420,32 @@ describe("reabrirDesafio", () => {
       where: { id: "d1" },
       data: { ativo: true },
     });
+  });
+});
+
+describe("reabrirDesafio — resultado congelado", () => {
+  beforeEach(() => {
+    mockRequererAcessoPainel.mockReset().mockResolvedValue({ user: { id: "patty-1" } });
+    mockFindFirst.mockReset();
+    mockUpdate.mockReset().mockResolvedValue({});
+  });
+
+  it("apaga o resultado na mesma transação que reativa o desafio", async () => {
+    mockFindFirst.mockResolvedValue(null);
+
+    await reabrirDesafio("d1");
+
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(mockTransaction.mock.calls[0][0]).toHaveLength(2);
+    expect(mockDeleteMany).toHaveBeenCalledWith({ where: { desafioId: "d1" } });
+  });
+
+  it("não mexe no resultado quando a reabertura é bloqueada", async () => {
+    mockFindFirst.mockResolvedValue({ id: "d2", titulo: "Outra edição" });
+
+    await expect(reabrirDesafio("d1")).rejects.toThrow("Já existe um desafio ativo");
+
+    expect(mockTransaction).not.toHaveBeenCalled();
+    expect(mockDeleteMany).not.toHaveBeenCalled();
   });
 });

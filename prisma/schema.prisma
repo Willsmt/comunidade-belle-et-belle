@@ -48,6 +48,7 @@ enum TipoConquista {
 // ---------- domínio (nosso) + base do Auth.js ----------
 model User {
   id                    String                 @id @default(cuid())
+  resultadosDesafio     ResultadoDesafio[]
   name                  String?
   email                 String                 @unique
   emailVerified         DateTime?
@@ -258,6 +259,7 @@ model Desafio {
   desafiosSurpresa        DesafioSurpresa[]
   conquistas              Conquista[]
   jornadas                JornadaDesafio[]
+  resultados              ResultadoDesafio[]
   emblemaRankingSemanal   Emblema?           @relation("EmblemaRankingSemanal", fields: [emblemaRankingSemanalId], references: [id])
   emblemaRankingSemanalId String?
   emblemaRankingGeral     Emblema?           @relation("EmblemaRankingGeral", fields: [emblemaRankingGeralId], references: [id])
@@ -556,4 +558,19 @@ model Notificacao {
 
   @@unique([destinatarioId, chaveAgrupamento])
   @@index([destinatarioId, lidaEm, atualizadoEm])
+}
+
+model ResultadoDesafio {
+  id        String   @id @default(cuid())
+  desafio   Desafio  @relation(fields: [desafioId], references: [id], onDelete: Cascade)
+  desafioId String
+  cliente   User     @relation(fields: [clienteId], references: [id], onDelete: Cascade)
+  clienteId String
+  posicao   Int
+  pontos    Int
+  criadoEm  DateTime @default(now())
+
+  @@unique([desafioId, clienteId])
+  @@index([desafioId, posicao])
+  @@index([clienteId])
 }

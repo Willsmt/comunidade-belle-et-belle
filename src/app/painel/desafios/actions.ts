@@ -9,6 +9,7 @@ import {
   verificarConquistaRankingGeral,
   verificarConquistasRankingSemanal,
 } from "@/lib/desafios/conquistas";
+import { calcularPontuacao, comPosicoes } from "@/lib/desafios/pontuacao";
 import { AppError, executarAction } from "@/lib/actions/executar-action";
 
 function parseEmblemaIdOpcional(formData: FormData, campo: string) {
@@ -71,10 +72,23 @@ export async function encerrarDesafio(desafioId: string) {
   return executarAction(async () => {
     await requererAcessoPainel();
 
-    await prisma.desafio.update({
-      where: { id: desafioId },
-      data: { ativo: false },
-    });
+    const classificacao = comPosicoes(await calcularPontuacao(desafioId));
+
+    await prisma.$transaction([
+      prisma.desafio.update({
+        where: { id: desafioId },
+        data: { ativo: false },
+      }),
+      prisma.resultadoDesafio.deleteMany({ where: { desafioId } }),
+      prisma.resultadoDesafio.createMany({
+        data: classificacao.map(({ clienteId, pontos, posicao }) => ({
+          desafioId,
+          clienteId,
+          pontos,
+          posicao,
+        })),
+      }),
+    ]);
 
     await verificarConquistasRankingSemanal(desafioId);
     await verificarConquistaRankingGeral(desafioId);
@@ -94,10 +108,13 @@ export async function reabrirDesafio(desafioId: string) {
       );
     }
 
-    await prisma.desafio.update({
-      where: { id: desafioId },
-      data: { ativo: true },
-    });
+    await prisma.$transaction([
+      prisma.desafio.update({
+        where: { id: desafioId },
+        data: { ativo: true },
+      }),
+      prisma.resultadoDesafio.deleteMany({ where: { desafioId } }),
+    ]);
 
     revalidatePath("/painel/desafios");
   });
