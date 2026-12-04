@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
 import { obterIniciais } from "@/lib/iniciais";
 import { cn } from "@/lib/utils";
 
@@ -17,11 +20,28 @@ export function AvatarPessoa({
   tamanho?: keyof typeof TAMANHOS;
   className?: string;
 }) {
-  if (fotoUrl) {
+  const imgRef = useRef<HTMLImageElement>(null);
+  // Guarda qual URL falhou: se a foto mudar, tenta de novo.
+  const [urlComFalha, setUrlComFalha] = useState<string | null>(null);
+  const mostrarFoto = Boolean(fotoUrl) && urlComFalha !== fotoUrl;
+
+  // Com SSR a imagem pode falhar antes da hidratação, e aí o onError não
+  // dispara: confere o estado da <img> assim que o componente monta.
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && fotoUrl && img.complete && img.naturalWidth === 0) {
+      setUrlComFalha(fotoUrl);
+    }
+  }, [fotoUrl]);
+
+  if (mostrarFoto && fotoUrl) {
     return (
+      // eslint-disable-next-line @next/next/no-img-element -- mistura R2 assinado e foto do Google
       <img
+        ref={imgRef}
         src={fotoUrl}
         alt={`Foto de perfil de ${nome ?? ""}`}
+        onError={() => setUrlComFalha(fotoUrl)}
         className={cn(TAMANHOS[tamanho], "shrink-0 rounded-full object-cover", className)}
       />
     );
