@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import PerfilPublicoPage from "./page";
 import { obterPerfilPublico } from "./queries";
 
@@ -18,9 +18,32 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
-function buildParams(clienteId: string) {
-  return Promise.resolve({ clienteId });
+type Perfil = NonNullable<Awaited<ReturnType<typeof obterPerfilPublico>>>;
+
+function perfil(sobrescrever: Partial<Perfil> = {}): Perfil {
+  return {
+    nome: "Cliente 1",
+    fotoUrl: null,
+    bio: null,
+    emblemasPublicos: true,
+    conquistas: [],
+    ultimaMedida: null,
+    fotos: [],
+    posts: [],
+    ...sobrescrever,
+  };
 }
+
+async function renderizar(clienteId: string, aba?: string) {
+  render(
+    await PerfilPublicoPage({
+      params: Promise.resolve({ clienteId }),
+      searchParams: Promise.resolve(aba ? { aba } : {}),
+    }),
+  );
+}
+
+const foto = { id: "foto-1", data: new Date(), urlAssinada: "https://exemplo/foto-1" };
 
 describe("PerfilPublicoPage", () => {
   beforeEach(() => {
@@ -32,190 +55,234 @@ describe("PerfilPublicoPage", () => {
     vi.mocked(obterPerfilPublico).mockResolvedValue(null);
 
     await expect(
-      PerfilPublicoPage({ params: buildParams("nao-existe") }),
+      PerfilPublicoPage({ params: Promise.resolve({ clienteId: "nao-existe" }) }),
     ).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
-  it("renderiza nome, bio e medida quando presentes", async () => {
-    vi.mocked(obterPerfilPublico).mockResolvedValue({
-      nome: "Cliente 1",
-      fotoUrl: null,
-      bio: "Oi, sou eu",
-      emblemasPublicos: true,
-      conquistas: [],
-      ultimaMedida: { peso: { toString: () => "60" } } as never,
-      fotos: [],
-      posts: [],
-    });
+  it("funciona sem searchParams (cai na aba de posts)", async () => {
+    vi.mocked(obterPerfilPublico).mockResolvedValue(perfil());
 
-    render(await PerfilPublicoPage({ params: buildParams("cliente-1") }));
+    render(await PerfilPublicoPage({ params: Promise.resolve({ clienteId: "cliente-1" }) }));
 
-    expect(screen.getByText("Cliente 1")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Posts" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("renderiza nome, bio, números e medida no cabeçalho", async () => {
+    vi.mocked(obterPerfilPublico).mockResolvedValue(
+      perfil({
+        bio: "Oi, sou eu",
+        ultimaMedida: { peso: { toString: () => "60" } } as never,
+        fotos: [foto],
+        posts: [
+          { id: "p1", texto: "a", criadoEm: new Date(), fotoEvolucaoId: null, urlImagem: null },
+        ],
+      }),
+    );
+
+    await renderizar("cliente-1");
+
+    expect(screen.getByRole("heading", { name: "Cliente 1" })).toBeInTheDocument();
     expect(screen.getByText("Oi, sou eu")).toBeInTheDocument();
-    expect(screen.getByText("Nenhum emblema ainda")).toBeInTheDocument();
     expect(screen.getByText(/Peso: 60 kg/)).toBeInTheDocument();
+    const numeros = screen.getByRole("list", { name: "Números do perfil" });
+    expect(numeros).toHaveTextContent("1 post");
+    expect(numeros).toHaveTextContent("0 emblemas");
+    expect(numeros).toHaveTextContent("1 foto de evolução");
   });
 
-  it("mostra 'Emblemas privados' quando emblemasPublicos é false", async () => {
-    vi.mocked(obterPerfilPublico).mockResolvedValue({
-      nome: "Cliente 2",
-      fotoUrl: null,
-      bio: null,
-      emblemasPublicos: false,
-      conquistas: [],
-      ultimaMedida: null,
-      fotos: [],
-      posts: [],
+  describe("emblemas", () => {
+    it("lista os emblemas públicos com ícone e descrição", async () => {
+      vi.mocked(obterPerfilPublico).mockResolvedValue(
+        perfil({
+          conquistas: [
+            { id: "c1", nome: "Campeã da Semana", icone: "Trophy", descricao: "Venceu a semana" },
+          ],
+        }),
+      );
+
+      await renderizar("cliente-1");
+
+      expect(screen.getByRole("heading", { name: "Emblemas" })).toBeInTheDocument();
+      expect(screen.getByText("Campeã da Semana")).toBeInTheDocument();
+      expect(screen.getByLabelText("Trophy")).toBeInTheDocument();
+      expect(screen.getByText("Venceu a semana")).toBeInTheDocument();
     });
 
-    render(await PerfilPublicoPage({ params: buildParams("cliente-2") }));
+    it("quem visita não vê a seção quando não há emblemas", async () => {
+      vi.mocked(obterPerfilPublico).mockResolvedValue(perfil());
 
-    expect(screen.getByText("Emblemas privados")).toBeInTheDocument();
+      await renderizar("cliente-1");
+
+      expect(screen.queryByRole("heading", { name: "Emblemas" })).not.toBeInTheDocument();
+      expect(screen.queryByText(/ainda não tem emblemas/)).not.toBeInTheDocument();
+    });
+
+    it("quem visita não vê nada sobre emblemas privados", async () => {
+      vi.mocked(obterPerfilPublico).mockResolvedValue(perfil({ emblemasPublicos: false }));
+
+      await renderizar("cliente-1");
+
+      expect(screen.queryByText(/emblemas estão privados/)).not.toBeInTheDocument();
+      expect(screen.getByRole("list", { name: "Números do perfil" })).not.toHaveTextContent(
+        "emblema",
+      );
+    });
+
+    it("a dona sem emblemas vê o convite pros desafios", async () => {
+      mockAuth.mockResolvedValue({ user: { id: "cliente-1" } });
+      vi.mocked(obterPerfilPublico).mockResolvedValue(perfil());
+
+      await renderizar("cliente-1");
+
+      expect(screen.getByText(/ainda não tem emblemas/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Participe de um desafio" })).toHaveAttribute(
+        "href",
+        "/cliente/desafios",
+      );
+    });
+
+    it("a dona com emblemas privados vê o aviso", async () => {
+      mockAuth.mockResolvedValue({ user: { id: "cliente-1" } });
+      vi.mocked(obterPerfilPublico).mockResolvedValue(perfil({ emblemasPublicos: false }));
+
+      await renderizar("cliente-1");
+
+      expect(screen.getByText(/emblemas estão privados/)).toBeInTheDocument();
+    });
   });
 
-  it("renderiza a lista de emblemas quando emblemasPublicos é true e há conquistas", async () => {
-    vi.mocked(obterPerfilPublico).mockResolvedValue({
-      nome: "Cliente 4",
-      fotoUrl: null,
-      bio: null,
-      emblemasPublicos: true,
-      conquistas: [
-        { id: "c1", nome: "Campeã da Semana", icone: "Trophy", descricao: "Venceu a semana" },
-      ],
-      ultimaMedida: null,
-      fotos: [],
-      posts: [],
+  describe("posts", () => {
+    it("mostra a grade com links pra página de cada post", async () => {
+      vi.mocked(obterPerfilPublico).mockResolvedValue(
+        perfil({
+          posts: [
+            {
+              id: "post-1",
+              texto: "reflexão do dia",
+              criadoEm: new Date(),
+              fotoEvolucaoId: null,
+              urlImagem: "https://exemplo/post-1",
+            },
+            { id: "post-2", texto: "só texto", criadoEm: new Date(), fotoEvolucaoId: null, urlImagem: null },
+          ],
+        }),
+      );
+
+      await renderizar("cliente-1");
+
+      const grade = screen.getByRole("list", { name: "Posts" });
+      expect(within(grade).getByRole("link", { name: "Ver post: reflexão do dia" })).toHaveAttribute(
+        "href",
+        "/feed/post-1",
+      );
+      expect(within(grade).getByAltText("Imagem do post")).toBeInTheDocument();
+      expect(within(grade).getByText("só texto")).toBeInTheDocument();
+      expect(within(grade).getByRole("link", { name: "Ver post: só texto" })).toHaveAttribute(
+        "href",
+        "/feed/post-2",
+      );
     });
 
-    render(await PerfilPublicoPage({ params: buildParams("cliente-4") }));
+    it("renderiza a imagem do post sem otimizador só quando ele usa uma foto de evolução", async () => {
+      const url = "https://bucket.conta.r2.cloudflarestorage.com/x.webp?X-Amz-Signature=abc";
+      vi.mocked(obterPerfilPublico).mockResolvedValue(
+        perfil({
+          posts: [
+            { id: "p1", texto: "a", criadoEm: new Date(), fotoEvolucaoId: "foto-1", urlImagem: url },
+            { id: "p2", texto: "b", criadoEm: new Date(), fotoEvolucaoId: null, urlImagem: url },
+          ],
+        }),
+      );
 
-    expect(screen.getByText("Campeã da Semana")).toBeInTheDocument();
-    expect(screen.getByLabelText("Trophy")).toBeInTheDocument();
-    expect(screen.getByText("Venceu a semana")).toBeInTheDocument();
-    expect(screen.queryByText("Nenhum emblema ainda")).not.toBeInTheDocument();
+      await renderizar("cliente-1");
+
+      const [sensivel, comum] = screen.getAllByAltText("Imagem do post");
+      expect(sensivel).toHaveAttribute("src", url);
+      expect(comum.getAttribute("src")).toContain("/_next/image");
+    });
+
+    it("sem posts: a dona vê o atalho pra criar o primeiro", async () => {
+      mockAuth.mockResolvedValue({ user: { id: "cliente-1" } });
+      vi.mocked(obterPerfilPublico).mockResolvedValue(perfil());
+
+      await renderizar("cliente-1");
+
+      expect(screen.getByText("Nenhum post ainda.")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Criar meu primeiro post" })).toHaveAttribute(
+        "href",
+        "/feed/novo",
+      );
+    });
+
+    it("sem posts: quem visita só vê o aviso", async () => {
+      vi.mocked(obterPerfilPublico).mockResolvedValue(perfil());
+
+      await renderizar("cliente-1");
+
+      expect(screen.getByText("Nenhum post ainda.")).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Criar meu primeiro post" })).not.toBeInTheDocument();
+    });
   });
 
-  it("renderiza as fotos públicas quando existem", async () => {
-    vi.mocked(obterPerfilPublico).mockResolvedValue({
-      nome: "Cliente 3",
-      fotoUrl: null,
-      bio: null,
-      emblemasPublicos: true,
-      conquistas: [],
-      ultimaMedida: null,
-      fotos: [
-        { id: "foto-1", data: new Date(), urlAssinada: "https://exemplo/foto-1" },
-      ],
-      posts: [],
+  describe("aba Evolução", () => {
+    it("não aparece quando não há fotos públicas", async () => {
+      vi.mocked(obterPerfilPublico).mockResolvedValue(perfil());
+
+      await renderizar("cliente-1");
+
+      expect(screen.queryByRole("link", { name: "Evolução" })).not.toBeInTheDocument();
     });
 
-    render(await PerfilPublicoPage({ params: buildParams("cliente-3") }));
+    it("aparece com fotos e, ao ser escolhida, mostra as fotos no lugar dos posts", async () => {
+      vi.mocked(obterPerfilPublico).mockResolvedValue(perfil({ fotos: [foto] }));
 
-    expect(screen.getByAltText("Foto de evolução")).toBeInTheDocument();
-  });
+      await renderizar("cliente-1", "evolucao");
 
-  it("renderiza os posts do autor quando existem", async () => {
-    vi.mocked(obterPerfilPublico).mockResolvedValue({
-      nome: "Cliente 5",
-      fotoUrl: null,
-      bio: null,
-      emblemasPublicos: true,
-      conquistas: [],
-      ultimaMedida: null,
-      fotos: [],
-      posts: [
-        {
-          id: "post-1",
-          texto: "reflexão do dia",
-          criadoEm: new Date(),
-          fotoEvolucaoId: null,
-          urlImagem: "https://exemplo/post-1",
-        },
-      ],
+      expect(screen.getByRole("link", { name: "Evolução" })).toHaveAttribute("aria-current", "page");
+      expect(screen.getByRole("link", { name: "Evolução" })).toHaveAttribute(
+        "href",
+        "/perfil/cliente-1?aba=evolucao",
+      );
+      expect(screen.getByAltText("Foto de evolução")).toBeInTheDocument();
+      expect(screen.queryByText("Nenhum post ainda.")).not.toBeInTheDocument();
     });
 
-    render(await PerfilPublicoPage({ params: buildParams("cliente-5") }));
+    it("pedida sem fotos públicas, cai na aba de posts", async () => {
+      vi.mocked(obterPerfilPublico).mockResolvedValue(perfil());
 
-    expect(screen.getByText("reflexão do dia")).toBeInTheDocument();
-    expect(screen.getByAltText("Imagem do post")).toBeInTheDocument();
-  });
+      await renderizar("cliente-1", "evolucao");
 
-  it("renderiza a imagem do post sem otimizador só quando ele usa uma foto de evolução", async () => {
-    const url = "https://bucket.conta.r2.cloudflarestorage.com/x.webp?X-Amz-Signature=abc";
-    vi.mocked(obterPerfilPublico).mockResolvedValue({
-      nome: "Cliente 5",
-      fotoUrl: null,
-      bio: null,
-      emblemasPublicos: true,
-      conquistas: [],
-      ultimaMedida: null,
-      fotos: [],
-      posts: [
-        { id: "p1", texto: "a", criadoEm: new Date(), fotoEvolucaoId: "foto-1", urlImagem: url },
-        { id: "p2", texto: "b", criadoEm: new Date(), fotoEvolucaoId: null, urlImagem: url },
-      ],
+      expect(screen.getByRole("link", { name: "Posts" })).toHaveAttribute("aria-current", "page");
+      expect(screen.queryByAltText("Foto de evolução")).not.toBeInTheDocument();
     });
-
-    render(await PerfilPublicoPage({ params: buildParams("cliente-5") }));
-
-    const [sensivel, comum] = screen.getAllByAltText("Imagem do post");
-    expect(sensivel).toHaveAttribute("src", url);
-    expect(comum.getAttribute("src")).toContain("/_next/image");
   });
 
   it("mostra o botão de editar perfil quando é a própria pessoa vendo o próprio perfil", async () => {
     mockAuth.mockResolvedValue({ user: { id: "cliente-1" } });
-    vi.mocked(obterPerfilPublico).mockResolvedValue({
-      nome: "Cliente 1",
-      fotoUrl: null,
-      bio: null,
-      emblemasPublicos: true,
-      conquistas: [],
-      ultimaMedida: null,
-      fotos: [],
-      posts: [],
-    });
+    vi.mocked(obterPerfilPublico).mockResolvedValue(perfil());
 
-    render(await PerfilPublicoPage({ params: buildParams("cliente-1") }));
+    await renderizar("cliente-1");
 
-    expect(
-      screen.getByRole("link", { name: /editar perfil/i }),
-    ).toHaveAttribute("href", "/cliente/perfil");
+    expect(screen.getAllByRole("link", { name: /editar perfil/i })[0]).toHaveAttribute(
+      "href",
+      "/cliente/perfil",
+    );
   });
 
   it("não mostra o botão de editar perfil quando é outra pessoa vendo", async () => {
-    mockAuth.mockResolvedValue({ user: { id: "outra-pessoa-vendo" } });
-    vi.mocked(obterPerfilPublico).mockResolvedValue({
-      nome: "Cliente 1",
-      fotoUrl: null,
-      bio: null,
-      emblemasPublicos: true,
-      conquistas: [],
-      ultimaMedida: null,
-      fotos: [],
-      posts: [],
-    });
+    vi.mocked(obterPerfilPublico).mockResolvedValue(perfil());
 
-    render(await PerfilPublicoPage({ params: buildParams("cliente-1") }));
+    await renderizar("cliente-1");
 
-    expect(
-      screen.queryByRole("link", { name: /editar perfil/i }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /editar perfil/i })).not.toBeInTheDocument();
   });
 
   it("mostra a foto de perfil quando fotoUrl está presente", async () => {
-    vi.mocked(obterPerfilPublico).mockResolvedValue({
-      nome: "Cliente 1",
-      fotoUrl: "https://exemplo/foto-perfil.jpg",
-      bio: null,
-      emblemasPublicos: true,
-      conquistas: [],
-      ultimaMedida: null,
-      fotos: [],
-      posts: [],
-    });
+    vi.mocked(obterPerfilPublico).mockResolvedValue(
+      perfil({ fotoUrl: "https://exemplo/foto-perfil.jpg" }),
+    );
 
-    render(await PerfilPublicoPage({ params: buildParams("cliente-1") }));
+    await renderizar("cliente-1");
 
     expect(screen.getByAltText("Foto de perfil de Cliente 1")).toHaveAttribute(
       "src",
@@ -224,22 +291,11 @@ describe("PerfilPublicoPage", () => {
   });
 
   it("mostra as iniciais do nome quando não há fotoUrl", async () => {
-    vi.mocked(obterPerfilPublico).mockResolvedValue({
-      nome: "Cliente Um",
-      fotoUrl: null,
-      bio: null,
-      emblemasPublicos: true,
-      conquistas: [],
-      ultimaMedida: null,
-      fotos: [],
-      posts: [],
-    });
+    vi.mocked(obterPerfilPublico).mockResolvedValue(perfil({ nome: "Cliente Um" }));
 
-    render(await PerfilPublicoPage({ params: buildParams("cliente-1") }));
+    await renderizar("cliente-1");
 
-    expect(
-      screen.queryByAltText("Foto de perfil de Cliente Um"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByAltText("Foto de perfil de Cliente Um")).not.toBeInTheDocument();
     expect(screen.getByText("CU")).toBeInTheDocument();
   });
 });
