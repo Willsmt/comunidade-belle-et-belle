@@ -19,7 +19,9 @@ async function obterFotoUrlAutor(autor: {
 
 function construirIncludeExibicaoPost(usuarioId: string) {
   return {
-    autor: { select: { id: true, name: true } },
+    autor: {
+      select: { id: true, name: true, image: true, perfil: { select: { fotoChave: true } } },
+    },
     likes: { where: { usuarioId }, select: { id: true } },
     comentarios: {
       orderBy: { criadoEm: "asc" as const },
@@ -45,6 +47,11 @@ type PostComInclude = Prisma.PostGetPayload<{
 async function mapearPostParaExibicao(post: PostComInclude) {
   return {
     ...post,
+    autor: {
+      id: post.autor.id,
+      name: post.autor.name,
+      fotoUrl: await obterFotoUrlAutor(post.autor),
+    },
     urlImagem: post.imagemChave
       ? post.fotoEvolucaoId
         ? await gerarUrlAssinada(post.imagemChave)

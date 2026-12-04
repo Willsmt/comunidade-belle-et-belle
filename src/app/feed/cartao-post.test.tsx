@@ -10,6 +10,14 @@ vi.mock("./actions", () => ({
   alternarDestaque: vi.fn(),
 }));
 
+// A imagem nunca carrega no jsdom: o avatar real cairia nas iniciais. Aqui o
+// que importa é o cartão passar nome e foto do autor certos pro avatar.
+vi.mock("@/components/avatar-pessoa", () => ({
+  AvatarPessoa: ({ nome, fotoUrl }: { nome: string | null; fotoUrl: string | null }) => (
+    <span data-testid="avatar" data-nome={nome ?? ""} data-foto={fotoUrl ?? ""} />
+  ),
+}));
+
 import { CartaoPost } from "./cartao-post";
 
 const URL_ORIGINAL = "https://bucket.conta.r2.cloudflarestorage.com/foto.webp?X-Amz-Signature=abc";
@@ -24,7 +32,7 @@ function buildPost(overrides: Record<string, unknown> = {}) {
     fotoEvolucaoId: null,
     criadoEm: new Date("2026-02-01"),
     atualizadoEm: new Date("2026-02-01"),
-    autor: { id: "cliente-1", name: "Cliente 1" },
+    autor: { id: "cliente-1", name: "Cliente 1", fotoUrl: null },
     curtidoPeloUsuario: false,
     totalCurtidas: 0,
     comentarios: [],
@@ -57,5 +65,26 @@ describe("CartaoPost", () => {
     const imagem = renderizar(buildPost({ fotoEvolucaoId: null }));
 
     expect(imagem.getAttribute("src")).toContain("/_next/image");
+  });
+
+  it("mostra o avatar do autor no cabeçalho, antes dos avatares dos comentários", () => {
+    renderizar(
+      buildPost({
+        autor: { id: "cliente-1", name: "Cliente 1", fotoUrl: "https://cdn/autor.webp" },
+        comentarios: [
+          {
+            id: "c1",
+            texto: "oi",
+            autorId: "cliente-2",
+            autor: { id: "cliente-2", name: "Cliente 2", fotoUrl: null },
+          },
+        ],
+      }),
+    );
+
+    const [doAutor, doComentario] = screen.getAllByTestId("avatar");
+    expect(doAutor).toHaveAttribute("data-nome", "Cliente 1");
+    expect(doAutor).toHaveAttribute("data-foto", "https://cdn/autor.webp");
+    expect(doComentario).toHaveAttribute("data-nome", "Cliente 2");
   });
 });

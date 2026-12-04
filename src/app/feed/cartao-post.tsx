@@ -33,20 +33,23 @@ export function CartaoPost({
   return (
     <Card id={`post-${post.id}`} className="scroll-mt-20">
       <CardHeader className="flex-row items-center justify-between space-y-0">
-        <div>
+        <div className="flex flex-col gap-1">
           {post.destaque && (
-            <Badge className="mb-1 bg-primary text-primary-foreground">
-              Destaque
-            </Badge>
+            <Badge className="w-fit bg-primary text-primary-foreground">Destaque</Badge>
           )}
-          <p className="text-sm font-semibold text-foreground">
-            <Link href={`/perfil/${post.autorId}`} className="hover:underline">
-              {post.autor.name}
-            </Link>
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {post.criadoEm.toLocaleDateString("pt-BR")}
-          </p>
+          <div className="flex items-center gap-2">
+            <AvatarPessoa nome={post.autor.name} fotoUrl={post.autor.fotoUrl} />
+            <div>
+              <p className="text-sm font-semibold text-foreground">
+                <Link href={`/perfil/${post.autorId}`} className="hover:underline">
+                  {post.autor.name}
+                </Link>
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {post.criadoEm.toLocaleDateString("pt-BR")}
+              </p>
+            </div>
+          </div>
         </div>
         {(podeEditar || podeApagarPost) && (
           <div className="flex items-center gap-1">

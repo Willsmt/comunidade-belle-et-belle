@@ -354,3 +354,37 @@ describe("obterTeaserDesafioAtivo", () => {
     expect(resultado?.titulo).toBe("Glow Up");
   });
 });
+
+describe("foto do autor do post", () => {
+  it("seleciona a foto do autor do post no include", async () => {
+    mockFindManyPost.mockResolvedValue([]);
+
+    await listarPosts("usuario-1");
+
+    expect(mockFindManyPost.mock.calls[0][0].include.autor).toEqual({
+      select: { id: true, name: true, image: true, perfil: { select: { fotoChave: true } } },
+    });
+  });
+
+  it("usa a foto do perfil assinada e, sem perfil, cai no image da conta", async () => {
+    mockFindManyPost.mockResolvedValue([
+      {
+        ...buildPost("p1"),
+        autor: { id: "autor-1", name: "Autor", image: null, perfil: { fotoChave: "perfil/a1.webp" } },
+      },
+      {
+        ...buildPost("p2"),
+        autor: { id: "autor-2", name: "Autor 2", image: "https://google/foto", perfil: null },
+      },
+    ]);
+    mockGerarUrlAssinadaPerfil.mockResolvedValue("https://assinada/a1");
+
+    const { posts } = await listarPosts("usuario-1");
+
+    expect(mockGerarUrlAssinadaPerfil).toHaveBeenCalledWith("perfil/a1.webp");
+    expect(posts.map((post) => post.autor)).toEqual([
+      { id: "autor-1", name: "Autor", fotoUrl: "https://assinada/a1" },
+      { id: "autor-2", name: "Autor 2", fotoUrl: "https://google/foto" },
+    ]);
+  });
+});
