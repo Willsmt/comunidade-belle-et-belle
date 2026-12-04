@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ImagemSensivel } from "@/components/imagem-sensivel";
 
 export function FotoComZoom({
   src,
@@ -42,10 +43,13 @@ export function FotoComZoom({
           >
             <X className="size-4" />
           </Dialog.Close>
-          <img
+          {/* Tamanho natural da foto, limitado à tela: width/height 0 + h/w auto. */}
+          <ImagemSensivel
             src={src}
             alt={alt}
-            className="max-h-[85vh] max-w-[90vw] rounded-lg object-contain shadow-2xl"
+            width={0}
+            height={0}
+            className="h-auto max-h-[85vh] w-auto max-w-[90vw] rounded-lg object-contain shadow-2xl"
           />
         </Dialog.Popup>
       </Dialog.Portal>

@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element -- ImageResponse (Satori) só desenha <img>; next/image não existe aqui. */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { ImageResponse } from "next/og";
@@ -182,6 +183,7 @@ export async function GET() {
                   {iconeUri && (
                     <img
                       src={iconeUri}
+                      alt=""
                       width={20}
                       height={20}
                       style={{ objectFit: "contain" }}

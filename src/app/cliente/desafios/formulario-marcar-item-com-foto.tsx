@@ -90,6 +90,7 @@ export function FormularioMarcarItemComFoto({
       </label>
       {previewUrl && (
         <div className="flex items-center gap-2">
+          {/* eslint-disable-next-line @next/next/no-img-element -- blob: local, next/image não se aplica */}
           <img
             src={previewUrl}
             alt="Prévia da foto selecionada"
