@@ -44,6 +44,42 @@ const {
 vi.mock("@/lib/auth/requerer-acesso-painel", () => ({
   requererPapel: mockRequererPapel,
 }));
+const {
+  tarefasAgendadas,
+  mockNotificar,
+  mockNotificarClientesAtivas,
+  mockNotificarGestao,
+} = vi.hoisted(() => ({
+  tarefasAgendadas: [] as Array<() => Promise<unknown>>,
+  mockNotificar: vi.fn(),
+  mockNotificarClientesAtivas: vi.fn(),
+  mockNotificarGestao: vi.fn(),
+}));
+
+vi.mock("@/lib/notificacoes/agendar", () => ({
+  agendarNotificacao: (tarefa: () => Promise<unknown>) => {
+    tarefasAgendadas.push(tarefa);
+  },
+}));
+vi.mock("@/lib/notificacoes/notificar", () => ({
+  notificar: mockNotificar,
+  notificarAgrupado: vi.fn(),
+  notificarClientesAtivas: mockNotificarClientesAtivas,
+  notificarGestao: mockNotificarGestao,
+}));
+
+// Simula o "depois da resposta": roda o que a action agendou.
+async function executarTarefasAgendadas() {
+  for (const tarefa of tarefasAgendadas.splice(0)) await tarefa();
+}
+
+beforeEach(() => {
+  tarefasAgendadas.length = 0;
+  mockNotificar.mockReset().mockResolvedValue(undefined);
+  mockNotificarClientesAtivas.mockReset().mockResolvedValue(undefined);
+  mockNotificarGestao.mockReset().mockResolvedValue(undefined);
+});
+
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     itemDesafio: { findUniqueOrThrow: mockItemFindUniqueOrThrow },
@@ -326,6 +362,37 @@ describe("participarDesafioSurpresa", () => {
       },
     });
   });
+
+  it("[notificação] faz upload da comprovação e cria a participação com a chave", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
+    mockSurpresaFindUniqueOrThrow.mockResolvedValue({
+      id: "s1",
+      exigeComprovacao: true,
+    });
+    mockParticipacaoFindUnique.mockResolvedValue(null);
+    mockUploadComprovante.mockResolvedValue("comprovantes-surpresa/cliente-1/abc.webp");
+    mockParticipacaoCreate.mockResolvedValue({});
+
+    const arquivo = new File(["conteudo"], "foto.png", { type: "image/png" });
+
+    await participarDesafioSurpresa("s1", buildFormDataComArquivo("comprovacao", arquivo));
+
+    expect(mockUploadComprovante).toHaveBeenCalledWith(arquivo, "cliente-1", 0);
+    expect(mockParticipacaoCreate).toHaveBeenCalledWith({
+      data: {
+        desafioSurpresaId: "s1",
+        clienteId: "cliente-1",
+        fotoChave: "comprovantes-surpresa/cliente-1/abc.webp",
+      },
+    });
+
+    await executarTarefasAgendadas();
+    expect(mockNotificarGestao).toHaveBeenCalledWith({
+      tipo: "FOTO_AGUARDANDO_APROVACAO",
+      link: "/painel/aprovacoes",
+      atorId: "cliente-1",
+    });
+  });
 });
 
 describe("participarDesafioSurpresa — compensação do R2", () => {
@@ -567,6 +634,40 @@ describe("marcarItemComFoto", () => {
       },
     });
     expect(mockRevalidatePath).toHaveBeenCalledWith("/cliente/desafios");
+  });
+
+  it("[notificação] faz upload da foto e cria a marcação pendente (validado: false)", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
+    mockItemFindUniqueOrThrow.mockResolvedValue({
+      id: "i1",
+      exigeFoto: true,
+      categoria: { desafioId: "d1" },
+    });
+    mockMarcacaoFindUnique.mockResolvedValue(null);
+    mockUploadComprovanteItem.mockResolvedValue("comprovantes-item/cliente-1/abc.webp");
+    mockMarcacaoCreate.mockResolvedValue({});
+
+    const arquivo = new File(["conteudo"], "foto.png", { type: "image/png" });
+    await marcarItemComFoto("i1", buildFormDataComArquivo("foto", arquivo));
+
+    expect(mockUploadComprovanteItem).toHaveBeenCalledWith(arquivo, "cliente-1", 0);
+    expect(mockMarcacaoCreate).toHaveBeenCalledWith({
+      data: {
+        itemId: "i1",
+        clienteId: "cliente-1",
+        data: expect.any(Date),
+        fotoChave: "comprovantes-item/cliente-1/abc.webp",
+        validado: false,
+      },
+    });
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/cliente/desafios");
+
+    await executarTarefasAgendadas();
+    expect(mockNotificarGestao).toHaveBeenCalledWith({
+      tipo: "FOTO_AGUARDANDO_APROVACAO",
+      link: "/painel/aprovacoes",
+      atorId: "cliente-1",
+    });
   });
 });
 

@@ -32,6 +32,42 @@ const {
 vi.mock("@/lib/auth/requerer-acesso-painel", () => ({
   requererAcessoPainel: mockRequererAcesso,
 }));
+const {
+  tarefasAgendadas,
+  mockNotificar,
+  mockNotificarClientesAtivas,
+  mockNotificarGestao,
+} = vi.hoisted(() => ({
+  tarefasAgendadas: [] as Array<() => Promise<unknown>>,
+  mockNotificar: vi.fn(),
+  mockNotificarClientesAtivas: vi.fn(),
+  mockNotificarGestao: vi.fn(),
+}));
+
+vi.mock("@/lib/notificacoes/agendar", () => ({
+  agendarNotificacao: (tarefa: () => Promise<unknown>) => {
+    tarefasAgendadas.push(tarefa);
+  },
+}));
+vi.mock("@/lib/notificacoes/notificar", () => ({
+  notificar: mockNotificar,
+  notificarAgrupado: vi.fn(),
+  notificarClientesAtivas: mockNotificarClientesAtivas,
+  notificarGestao: mockNotificarGestao,
+}));
+
+// Simula o "depois da resposta": roda o que a action agendou.
+async function executarTarefasAgendadas() {
+  for (const tarefa of tarefasAgendadas.splice(0)) await tarefa();
+}
+
+beforeEach(() => {
+  tarefasAgendadas.length = 0;
+  mockNotificar.mockReset().mockResolvedValue(undefined);
+  mockNotificarClientesAtivas.mockReset().mockResolvedValue(undefined);
+  mockNotificarGestao.mockReset().mockResolvedValue(undefined);
+});
+
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     user: { update: mockUpdate, delete: mockDelete },
@@ -171,6 +207,27 @@ describe("aprovarMarcacaoItem", () => {
     expect(mockMarcacaoUpdate).not.toHaveBeenCalled();
   });
 
+
+  it("[notificação] rejeita marcação já aprovada", async () => {
+    mockRequererAcesso.mockResolvedValue({ user: { id: "patty-1" } });
+    mockMarcacaoFindUniqueOrThrow.mockResolvedValue({
+      id: "m1",
+      validado: true,
+      clienteId: "cliente-1",
+      data: new Date("2026-09-05"),
+      fotoChave: null,
+      item: { categoria: { desafioId: "d1" } },
+    });
+
+    await expect(aprovarMarcacaoItem("m1")).rejects.toThrow(
+      "Essa marcação já foi aprovada",
+    );
+    expect(mockMarcacaoUpdate).not.toHaveBeenCalled();
+
+    await executarTarefasAgendadas();
+    expect(mockNotificar).not.toHaveBeenCalled();
+    expect(mockNotificarClientesAtivas).not.toHaveBeenCalled();
+  });
   it("aprova, apaga a foto do R2 e verifica conquistas com a data original da marcação", async () => {
     mockRequererAcesso.mockResolvedValue({ user: { id: "patty-1" } });
     mockMarcacaoFindUniqueOrThrow.mockResolvedValue({
@@ -211,6 +268,51 @@ describe("aprovarMarcacaoItem", () => {
     expect(mockRevalidatePath).toHaveBeenCalledWith("/cliente/desafios");
   });
 
+
+  it("[notificação] aprova, apaga a foto do R2 e verifica conquistas com a data original da marcação", async () => {
+    mockRequererAcesso.mockResolvedValue({ user: { id: "patty-1" } });
+    mockMarcacaoFindUniqueOrThrow.mockResolvedValue({
+      id: "m1",
+      validado: false,
+      clienteId: "cliente-1",
+      data: new Date("2026-09-05"),
+      fotoChave: "comprovantes-item/cliente-1/abc.webp",
+      item: { categoria: { desafioId: "d1" } },
+    });
+    mockMarcacaoUpdate.mockResolvedValue({});
+
+    await aprovarMarcacaoItem("m1");
+
+    expect(mockMarcacaoUpdate).toHaveBeenCalledWith({
+      where: { id: "m1" },
+      data: {
+        validado: true,
+        validadoPor: "patty-1",
+        validadoEm: expect.any(Date),
+        fotoChave: null,
+      },
+    });
+    expect(mockApagarObjeto).toHaveBeenCalledWith(
+      "comprovantes-item/cliente-1/abc.webp",
+      expect.any(String),
+    );
+    expect(mockVerificarConquistasBonus).toHaveBeenCalledWith(
+      "cliente-1",
+      "d1",
+      new Date("2026-09-05"),
+    );
+    expect(mockVerificarConquistasRankingSemanal).toHaveBeenCalledWith(
+      "d1",
+      new Date("2026-09-05"),
+    );
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/aprovacoes");
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/cliente/desafios");
+
+    await executarTarefasAgendadas();
+    expect(mockNotificar).toHaveBeenCalledWith(
+      expect.objectContaining({ tipo: "FOTO_DESAFIO_APROVADA", link: "/cliente/desafios" }),
+    );
+  });
   it("grava fotoChave null na escrita e só depois apaga o objeto", async () => {
     mockRequererAcesso.mockResolvedValue({ user: { id: "patty-1" } });
     mockMarcacaoFindUniqueOrThrow.mockResolvedValue({
@@ -292,6 +394,30 @@ describe("rejeitarMarcacaoItem", () => {
     expect(mockRevalidatePath).toHaveBeenCalledWith("/cliente/desafios");
   });
 
+
+  it("[notificação] remove a marcação e depois apaga a foto do R2, revalidando as duas rotas", async () => {
+    mockRequererAcesso.mockResolvedValue({ user: { id: "patty-1" } });
+    mockMarcacaoFindUniqueOrThrow.mockResolvedValue({
+      id: "m1",
+      fotoChave: "comprovantes-item/cliente-1/abc.webp",
+    });
+    mockMarcacaoDelete.mockResolvedValue({});
+
+    await rejeitarMarcacaoItem("m1");
+
+    expect(mockApagarObjeto).toHaveBeenCalledWith(
+      "comprovantes-item/cliente-1/abc.webp",
+      expect.any(String),
+    );
+    expect(mockMarcacaoDelete).toHaveBeenCalledWith({ where: { id: "m1" } });
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/aprovacoes");
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/cliente/desafios");
+
+    await executarTarefasAgendadas();
+    expect(mockNotificar).toHaveBeenCalledWith(
+      expect.objectContaining({ tipo: "FOTO_DESAFIO_REJEITADA", link: "/cliente/desafios" }),
+    );
+  });
   it("apaga no banco antes do R2", async () => {
     mockRequererAcesso.mockResolvedValue({ user: { id: "patty-1" } });
     mockMarcacaoFindUniqueOrThrow.mockResolvedValue({

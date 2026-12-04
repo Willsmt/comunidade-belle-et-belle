@@ -1,5 +1,7 @@
 "use server";
 
+import { agendarNotificacao } from "@/lib/notificacoes/agendar";
+import { notificar, notificarClientesAtivas } from "@/lib/notificacoes/notificar";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requererAcessoPainel } from "@/lib/auth/requerer-acesso-painel";
@@ -258,6 +260,10 @@ export async function criarDesafioSurpresa(desafioId: string, formData: FormData
       },
     });
 
+    agendarNotificacao(() =>
+      notificarClientesAtivas({ tipo: "NOVO_DESAFIO", link: "/cliente/desafios" }),
+    );
+
     revalidatePath(`/painel/desafios/${desafioId}`);
   });
 }
@@ -312,6 +318,11 @@ export async function aprovarParticipacao(participacaoId: string) {
       );
     }
 
+    const clienteAprovadaId = participacao.clienteId;
+    agendarNotificacao(() =>
+      notificar({ destinatarioId: clienteAprovadaId, tipo: "FOTO_DESAFIO_APROVADA", link: "/cliente/desafios" }),
+    );
+
     revalidatePath(`/painel/desafios/${participacao.desafioSurpresa.desafioId}`);
     revalidatePath("/painel/aprovacoes");
   });
@@ -332,6 +343,11 @@ export async function rejeitarParticipacao(participacaoId: string) {
         "rejeitarParticipacao",
       );
     }
+
+    const clienteRejeitadaId = participacao.clienteId;
+    agendarNotificacao(() =>
+      notificar({ destinatarioId: clienteRejeitadaId, tipo: "FOTO_DESAFIO_REJEITADA", link: "/cliente/desafios" }),
+    );
 
     revalidatePath(`/painel/desafios/${participacao.desafioSurpresa.desafioId}`);
     revalidatePath("/painel/aprovacoes");

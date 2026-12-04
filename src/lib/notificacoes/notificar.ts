@@ -99,3 +99,17 @@ export async function notificarClientesAtivas(base: BaseNotificacao): Promise<vo
     );
   });
 }
+
+// Fila de aprovação: quem administra (GESTORA ou ADMIN) com conta ATIVA.
+export async function notificarGestao(base: BaseNotificacao): Promise<void> {
+  await emMelhorEsforco(base.tipo, async () => {
+    const gestao = await prisma.user.findMany({
+      where: { status: "ATIVO", papeis: { some: { papel: { in: ["GESTORA", "ADMIN"] } } } },
+      select: { id: true },
+    });
+    await notificarVarios(
+      gestao.map((usuario) => usuario.id),
+      base,
+    );
+  });
+}

@@ -46,6 +46,42 @@ const {
 vi.mock("@/lib/auth/requerer-acesso-painel", () => ({
   requererAcessoPainel: mockRequererAcessoPainel,
 }));
+const {
+  tarefasAgendadas,
+  mockNotificar,
+  mockNotificarClientesAtivas,
+  mockNotificarGestao,
+} = vi.hoisted(() => ({
+  tarefasAgendadas: [] as Array<() => Promise<unknown>>,
+  mockNotificar: vi.fn(),
+  mockNotificarClientesAtivas: vi.fn(),
+  mockNotificarGestao: vi.fn(),
+}));
+
+vi.mock("@/lib/notificacoes/agendar", () => ({
+  agendarNotificacao: (tarefa: () => Promise<unknown>) => {
+    tarefasAgendadas.push(tarefa);
+  },
+}));
+vi.mock("@/lib/notificacoes/notificar", () => ({
+  notificar: mockNotificar,
+  notificarAgrupado: vi.fn(),
+  notificarClientesAtivas: mockNotificarClientesAtivas,
+  notificarGestao: mockNotificarGestao,
+}));
+
+// Simula o "depois da resposta": roda o que a action agendou.
+async function executarTarefasAgendadas() {
+  for (const tarefa of tarefasAgendadas.splice(0)) await tarefa();
+}
+
+beforeEach(() => {
+  tarefasAgendadas.length = 0;
+  mockNotificar.mockReset().mockResolvedValue(undefined);
+  mockNotificarClientesAtivas.mockReset().mockResolvedValue(undefined);
+  mockNotificarGestao.mockReset().mockResolvedValue(undefined);
+});
+
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     categoriaDesafio: {
@@ -724,6 +760,27 @@ describe("criarDesafioSurpresa", () => {
     expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/desafios/d1");
   });
 
+
+  it("[notificação] cria o desafio surpresa sem exigir comprovação por padrão", async () => {
+    mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
+    mockSurpresaCreate.mockResolvedValue({});
+
+    await criarDesafioSurpresa("d1", buildFormData({ titulo: "Corrida 5km", pontos: "50" }));
+
+    expect(mockSurpresaCreate).toHaveBeenCalledWith({
+      data: {
+        desafioId: "d1",
+        titulo: "Corrida 5km",
+        descricao: null,
+        pontos: 50,
+        exigeComprovacao: false,
+      },
+    });
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/desafios/d1");
+
+    await executarTarefasAgendadas();
+    expect(mockNotificarClientesAtivas).toHaveBeenCalledWith({ tipo: "NOVO_DESAFIO", link: "/cliente/desafios" });
+  });
   it("cria o desafio surpresa exigindo comprovação e com descrição", async () => {
     mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
     mockSurpresaCreate.mockResolvedValue({});
@@ -852,6 +909,40 @@ describe("aprovarParticipacao", () => {
     expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/aprovacoes");
   });
 
+
+  it("[notificação] marca a participação como validada, zera fotoChave e revalida as duas rotas", async () => {
+    mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
+    mockParticipacaoFindUniqueOrThrow.mockResolvedValue({ id: "p1", fotoChave: null });
+    mockParticipacaoUpdate.mockResolvedValue({
+      id: "p1",
+      fotoChave: null,
+      clienteId: "cliente-1",
+      desafioSurpresa: { desafioId: "d1" },
+    });
+
+    await aprovarParticipacao("p1");
+
+    expect(mockParticipacaoUpdate).toHaveBeenCalledWith({
+      where: { id: "p1" },
+      data: {
+        validado: true,
+        validadoPor: "patty-1",
+        validadoEm: expect.any(Date),
+        fotoChave: null,
+      },
+      include: { desafioSurpresa: true },
+    });
+    expect(mockApagarObjeto).not.toHaveBeenCalled();
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/desafios/d1");
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/aprovacoes");
+
+    await executarTarefasAgendadas();
+    expect(mockNotificar).toHaveBeenCalledWith({
+      destinatarioId: "cliente-1",
+      tipo: "FOTO_DESAFIO_APROVADA",
+      link: "/cliente/desafios",
+    });
+  });
   it("apaga o objeto da chave anterior só depois da escrita no banco", async () => {
     mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
     mockParticipacaoFindUniqueOrThrow.mockResolvedValue({
@@ -924,6 +1015,30 @@ describe("rejeitarParticipacao", () => {
     expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/aprovacoes");
   });
 
+
+  it("[notificação] remove a participação e revalida as duas rotas, sem apagar foto quando não havia", async () => {
+    mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
+    mockParticipacaoDelete.mockResolvedValue({
+      id: "p1",
+      fotoChave: null,
+      desafioSurpresa: { desafioId: "d1" },
+    });
+
+    await rejeitarParticipacao("p1");
+
+    expect(mockParticipacaoDelete).toHaveBeenCalledWith({
+      where: { id: "p1" },
+      include: { desafioSurpresa: true },
+    });
+    expect(mockApagarObjeto).not.toHaveBeenCalled();
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/desafios/d1");
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/aprovacoes");
+
+    await executarTarefasAgendadas();
+    expect(mockNotificar).toHaveBeenCalledWith(
+      expect.objectContaining({ tipo: "FOTO_DESAFIO_REJEITADA", link: "/cliente/desafios" }),
+    );
+  });
   it("apaga a foto do R2 quando a participação rejeitada tinha comprovação", async () => {
     mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
     mockParticipacaoDelete.mockResolvedValue({

@@ -25,6 +25,7 @@ import {
   notificar,
   notificarAgrupado,
   notificarClientesAtivas,
+  notificarGestao,
   notificarVarios,
 } from "./notificar";
 
@@ -175,5 +176,26 @@ describe("notificarClientesAtivas", () => {
     ).resolves.toBeUndefined();
     expect(mockCreateMany).not.toHaveBeenCalled();
     expect(mockConsoleError).toHaveBeenCalled();
+  });
+});
+
+describe("notificarGestao", () => {
+  it("busca GESTORA e ADMIN ativas e notifica todas, menos quem causou", async () => {
+    mockUserFindMany.mockResolvedValue([{ id: "patty" }, { id: "admin" }, { id: "cliente-1" }]);
+    await notificarGestao({
+      tipo: "FOTO_AGUARDANDO_APROVACAO",
+      link: "/painel/aprovacoes",
+      atorId: "cliente-1",
+    });
+    expect(mockUserFindMany).toHaveBeenCalledWith({
+      where: { status: "ATIVO", papeis: { some: { papel: { in: ["GESTORA", "ADMIN"] } } } },
+      select: { id: true },
+    });
+    expect(mockCreateMany).toHaveBeenCalledWith({
+      data: [
+        { destinatarioId: "patty", tipo: "FOTO_AGUARDANDO_APROVACAO", link: "/painel/aprovacoes", atorId: "cliente-1" },
+        { destinatarioId: "admin", tipo: "FOTO_AGUARDANDO_APROVACAO", link: "/painel/aprovacoes", atorId: "cliente-1" },
+      ],
+    });
   });
 });

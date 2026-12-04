@@ -1,5 +1,7 @@
 "use server";
 
+import { agendarNotificacao } from "@/lib/notificacoes/agendar";
+import { notificarClientesAtivas } from "@/lib/notificacoes/notificar";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requererAcessoPainel } from "@/lib/auth/requerer-acesso-painel";
@@ -56,6 +58,10 @@ export async function criarDesafio(formData: FormData) {
         emblemaRankingGeralId,
       },
     });
+
+    agendarNotificacao(() =>
+      notificarClientesAtivas({ tipo: "NOVO_DESAFIO", link: "/cliente/desafios" }),
+    );
 
     revalidatePath("/painel/desafios");
   });

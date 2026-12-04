@@ -1,5 +1,7 @@
 "use server";
 
+import { agendarNotificacao } from "@/lib/notificacoes/agendar";
+import { notificar } from "@/lib/notificacoes/notificar";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requererAcessoPainel } from "@/lib/auth/requerer-acesso-painel";
@@ -78,6 +80,11 @@ export async function aprovarMarcacaoItem(marcacaoId: string) {
     await verificarConquistasBonus(marcacao.clienteId, desafioId, marcacao.data);
     await verificarConquistasRankingSemanal(desafioId, marcacao.data);
 
+    const clienteAprovadaId = marcacao.clienteId;
+    agendarNotificacao(() =>
+      notificar({ destinatarioId: clienteAprovadaId, tipo: "FOTO_DESAFIO_APROVADA", link: "/cliente/desafios" }),
+    );
+
     revalidatePath("/painel/aprovacoes");
     revalidatePath("/cliente/desafios");
   });
@@ -99,6 +106,11 @@ export async function rejeitarMarcacaoItem(marcacaoId: string) {
         "rejeitarMarcacaoItem",
       );
     }
+
+    const clienteRejeitadaId = marcacao.clienteId;
+    agendarNotificacao(() =>
+      notificar({ destinatarioId: clienteRejeitadaId, tipo: "FOTO_DESAFIO_REJEITADA", link: "/cliente/desafios" }),
+    );
 
     revalidatePath("/painel/aprovacoes");
     revalidatePath("/cliente/desafios");

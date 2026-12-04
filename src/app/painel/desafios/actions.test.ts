@@ -22,6 +22,42 @@ const {
 vi.mock("@/lib/auth/requerer-acesso-painel", () => ({
   requererAcessoPainel: mockRequererAcessoPainel,
 }));
+const {
+  tarefasAgendadas,
+  mockNotificar,
+  mockNotificarClientesAtivas,
+  mockNotificarGestao,
+} = vi.hoisted(() => ({
+  tarefasAgendadas: [] as Array<() => Promise<unknown>>,
+  mockNotificar: vi.fn(),
+  mockNotificarClientesAtivas: vi.fn(),
+  mockNotificarGestao: vi.fn(),
+}));
+
+vi.mock("@/lib/notificacoes/agendar", () => ({
+  agendarNotificacao: (tarefa: () => Promise<unknown>) => {
+    tarefasAgendadas.push(tarefa);
+  },
+}));
+vi.mock("@/lib/notificacoes/notificar", () => ({
+  notificar: mockNotificar,
+  notificarAgrupado: vi.fn(),
+  notificarClientesAtivas: mockNotificarClientesAtivas,
+  notificarGestao: mockNotificarGestao,
+}));
+
+// Simula o "depois da resposta": roda o que a action agendou.
+async function executarTarefasAgendadas() {
+  for (const tarefa of tarefasAgendadas.splice(0)) await tarefa();
+}
+
+beforeEach(() => {
+  tarefasAgendadas.length = 0;
+  mockNotificar.mockReset().mockResolvedValue(undefined);
+  mockNotificarClientesAtivas.mockReset().mockResolvedValue(undefined);
+  mockNotificarGestao.mockReset().mockResolvedValue(undefined);
+});
+
 vi.mock("@/lib/prisma", () => ({
   prisma: { desafio: { findFirst: mockFindFirst, create: mockCreate, update: mockUpdate } },
 }));
@@ -99,6 +135,22 @@ describe("criarDesafio", () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
+
+  it("[notificação] rejeita se já existir um desafio ativo", async () => {
+    mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
+    mockFindFirst.mockResolvedValue({ id: "d1", titulo: "Edição anterior" });
+
+    await expect(
+      criarDesafio(
+        buildFormData({ titulo: "Glow Up", dataInicio: "2026-09-01", dataFim: "2026-09-30" }),
+      ),
+    ).rejects.toThrow("Já existe um desafio ativo (Edição anterior)");
+    expect(mockCreate).not.toHaveBeenCalled();
+
+    await executarTarefasAgendadas();
+    expect(mockNotificar).not.toHaveBeenCalled();
+    expect(mockNotificarClientesAtivas).not.toHaveBeenCalled();
+  });
   it("cria o desafio com os campos informados", async () => {
     mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
     mockFindFirst.mockResolvedValue(null);
@@ -127,6 +179,37 @@ describe("criarDesafio", () => {
     expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/desafios");
   });
 
+
+  it("[notificação] cria o desafio com os campos informados", async () => {
+    mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
+    mockFindFirst.mockResolvedValue(null);
+    mockCreate.mockResolvedValue({});
+
+    await criarDesafio(
+      buildFormData({
+        titulo: "Glow Up",
+        fraseMotivacional: "Você é capaz",
+        dataInicio: "2026-09-01",
+        dataFim: "2026-09-30",
+      }),
+    );
+
+    expect(mockCreate).toHaveBeenCalledWith({
+      data: {
+        titulo: "Glow Up",
+        fraseMotivacional: "Você é capaz",
+        dataInicio: new Date("2026-09-01"),
+        dataFim: new Date("2026-09-30"),
+        ativo: true,
+        emblemaRankingSemanalId: null,
+        emblemaRankingGeralId: null,
+      },
+    });
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/painel/desafios");
+
+    await executarTarefasAgendadas();
+    expect(mockNotificarClientesAtivas).toHaveBeenCalledWith({ tipo: "NOVO_DESAFIO", link: "/cliente/desafios" });
+  });
   it("cria o desafio com fraseMotivacional nula se não informada", async () => {
     mockRequererAcessoPainel.mockResolvedValue({ user: { id: "patty-1" } });
     mockFindFirst.mockResolvedValue(null);

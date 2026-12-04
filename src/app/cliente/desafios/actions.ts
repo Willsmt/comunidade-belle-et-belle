@@ -1,5 +1,7 @@
 "use server";
 
+import { agendarNotificacao } from "@/lib/notificacoes/agendar";
+import { notificarGestao } from "@/lib/notificacoes/notificar";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requererPapel } from "@/lib/auth/requerer-acesso-painel";
@@ -91,6 +93,11 @@ export async function marcarItemComFoto(itemId: string, formData: FormData) {
       throw erro;
     }
 
+    const remetenteId = clienteId;
+    agendarNotificacao(() =>
+      notificarGestao({ tipo: "FOTO_AGUARDANDO_APROVACAO", link: "/painel/aprovacoes", atorId: remetenteId }),
+    );
+
     revalidatePath("/cliente/desafios");
   });
 }
@@ -135,6 +142,11 @@ export async function participarDesafioSurpresa(
       }
       throw erro;
     }
+
+    const remetenteId = clienteId;
+    agendarNotificacao(() =>
+      notificarGestao({ tipo: "FOTO_AGUARDANDO_APROVACAO", link: "/painel/aprovacoes", atorId: remetenteId }),
+    );
 
     revalidatePath("/cliente/desafios");
   });
