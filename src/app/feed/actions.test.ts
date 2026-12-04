@@ -1191,7 +1191,7 @@ describe("notificações do feed", () => {
     expect(mockNotificar).toHaveBeenCalledWith({
       destinatarioId: "cliente-1",
       tipo: "COMENTARIO_NO_POST",
-      link: "/feed#post-post-1",
+      link: "/feed/post-1",
       atorId: "cliente-2",
     });
   });
@@ -1208,7 +1208,7 @@ describe("notificações do feed", () => {
     expect(mockNotificarAgrupado).toHaveBeenCalledWith({
       destinatarioId: "cliente-1",
       tipo: "CURTIDA_NO_POST",
-      link: "/feed#post-post-1",
+      link: "/feed/post-1",
       atorId: "cliente-2",
       chaveAgrupamento: "curtida:post-1",
     });

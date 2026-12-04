@@ -280,7 +280,7 @@ export async function alternarCurtida(formData: FormData) {
         await notificarAgrupado({
           destinatarioId: post.autorId,
           tipo: "CURTIDA_NO_POST",
-          link: `/feed#post-${postCurtidoId}`,
+          link: `/feed/${postCurtidoId}`,
           atorId,
           chaveAgrupamento: `curtida:${postCurtidoId}`,
         });
@@ -323,7 +323,7 @@ export async function comentar(formData: FormData) {
       notificar({
         destinatarioId: autoraDoPostId,
         tipo: "COMENTARIO_NO_POST",
-        link: `/feed#post-${post.id}`,
+        link: `/feed/${post.id}`,
         atorId,
       }),
     );

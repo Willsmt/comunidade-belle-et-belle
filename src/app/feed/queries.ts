@@ -94,6 +94,15 @@ export async function obterPostDestaque(usuarioId: string) {
   return post ? mapearPostParaExibicao(post) : null;
 }
 
+export async function obterPostParaExibicao(postId: string, usuarioId: string) {
+  const post = await prisma.post.findUnique({
+    where: { id: postId },
+    include: construirIncludeExibicaoPost(usuarioId),
+  });
+
+  return post ? mapearPostParaExibicao(post) : null;
+}
+
 export async function obterPost(postId: string) {
   return prisma.post.findUnique({ where: { id: postId } });
 }
