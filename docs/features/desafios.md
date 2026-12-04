@@ -208,7 +208,7 @@ O script importa `@/lib/prisma` e `@/lib/desafios/pontuacao`, então precisa de 
 | Desafio ainda ativo | Só o aviso "Este desafio ainda está em andamento. O resultado é congelado quando ele for encerrado." |
 | Resumo | Participantes (linhas de `ResultadoDesafio`), marcações validadas e participações em surpresa validadas do desafio |
 | Classificação final | Todas as linhas de `ResultadoDesafio` por `posicao` (top 3 destacado), com link para o perfil; sem linhas: "Ninguém pontuou neste desafio." |
-| Emblemas concedidos | Todas as `Conquista` do desafio, com nome do emblema e tipo ("Ranking semanal", "Campeã geral", "Bônus") mais um detalhe: no bônus, um resumo da `RegraBonus` cujo id está em `referencia` ("3 itens no dia", "Combo (A + B)", `Categoria "Pele"`), ou nada se a regra foi removida; no ranking semanal, a própria `referencia` |
+| Emblemas concedidos | Todas as `Conquista` do desafio, com nome do emblema e tipo ("Ranking semanal", "Campeã geral", "Bônus") mais um detalhe: no bônus, um resumo da `RegraBonus` cujo id está em `referencia` ("3 itens no dia", "Combo (A + B)", `Categoria "Pele"`), ou nada se a regra foi removida; no ranking semanal, "Semana N" (a `referencia` `semana-<n>` conta a partir de 0), ou nada se ela fugir desse formato |
 
 Como é tela do painel, o nome exibido é `name ?? email` (ver [`docs/architecture.md`](../architecture.md#nome-exibido-para-outra-usuária-nomeparaexibicao)).
 

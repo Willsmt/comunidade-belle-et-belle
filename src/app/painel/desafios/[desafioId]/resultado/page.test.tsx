@@ -135,4 +135,32 @@ describe("ResultadoDesafioPage", () => {
     expect(within(lista).getByText("Bônus · Combo (Hidratar + Protetor)")).toBeInTheDocument();
     expect(within(lista).getByText("Bônus")).toBeInTheDocument();
   });
+
+  it("o badge do ranking semanal mostra a semana, ou só o tipo quando não há detalhe", async () => {
+    vi.mocked(obterResultadoDesafio).mockResolvedValue({
+      ...base,
+      conquistas: [
+        {
+          id: "q1",
+          tipo: "RANKING_SEMANAL",
+          detalhe: "Semana 1",
+          emblema: { nome: "Raio" },
+          cliente: { id: "c1", name: "Juliana", email: "j@x.com" },
+        },
+        {
+          id: "q2",
+          tipo: "RANKING_SEMANAL",
+          detalhe: null,
+          emblema: { nome: "Sol" },
+          cliente: { id: "c2", name: "Bia", email: "b@x.com" },
+        },
+      ],
+    } as never);
+
+    render(await ResultadoDesafioPage({ params }));
+
+    const lista = screen.getByRole("list", { name: /emblemas concedidos/i });
+    expect(within(lista).getByText("Ranking semanal · Semana 1")).toBeInTheDocument();
+    expect(within(lista).getByText("Ranking semanal")).toBeInTheDocument();
+  });
 });

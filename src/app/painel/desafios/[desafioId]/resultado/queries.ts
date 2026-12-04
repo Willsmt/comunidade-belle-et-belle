@@ -28,6 +28,13 @@ function descreverRegraBonus(
   return categoria ? `Categoria "${categoria.nome}"` : null;
 }
 
+// Conquista RANKING_SEMANAL guarda "semana-<n>" (n a partir de 0) em
+// `referencia`: no relatório vira "Semana n+1". Fora do formato → null.
+function descreverSemana(referencia: string | null) {
+  const semana = referencia?.match(/^semana-(\d+)$/);
+  return semana ? `Semana ${Number(semana[1]) + 1}` : null;
+}
+
 export async function obterResultadoDesafio(desafioId: string) {
   await requererAcessoPainelOuRedirecionar();
 
@@ -88,7 +95,9 @@ export async function obterResultadoDesafio(desafioId: string) {
               regrasBonus.find((regra) => regra.id === referencia),
               categorias,
             )
-          : referencia,
+          : conquista.tipo === "RANKING_SEMANAL"
+            ? descreverSemana(referencia)
+            : null,
     })),
     marcacoesValidadas,
     participacoesSurpresaValidadas,

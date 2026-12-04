@@ -79,7 +79,7 @@ describe("obterResultadoDesafio (Postgres real)", () => {
     ]);
   });
 
-  it("descreve a regra de bônus da conquista em vez do id cru; regra removida fica sem detalhe", async () => {
+  it("descreve a regra de bônus e a semana do ranking em vez dos valores internos; fora do formato fica sem detalhe", async () => {
     const desafio = await prisma.desafio.create({
       data: {
         titulo: "Glow Up",
@@ -118,6 +118,9 @@ describe("obterResultadoDesafio (Postgres real)", () => {
       { tipo: "BONUS", referencia: completa.id },
       { tipo: "BONUS", referencia: "regra-removida" },
       { tipo: "RANKING_SEMANAL", referencia: "semana-0" },
+      { tipo: "RANKING_SEMANAL", referencia: "semana-3" },
+      { tipo: "RANKING_SEMANAL", referencia: "outro-formato" },
+      { tipo: "RANKING_GERAL", referencia: null },
     ] as const;
     for (const [i, conquista] of conquistas.entries()) {
       await prisma.conquista.create({
@@ -138,7 +141,10 @@ describe("obterResultadoDesafio (Postgres real)", () => {
       ["BONUS", "Combo (Hidratar + Protetor)"],
       ["BONUS", 'Categoria "Pele"'],
       ["BONUS", null],
-      ["RANKING_SEMANAL", "semana-0"],
+      ["RANKING_SEMANAL", "Semana 1"],
+      ["RANKING_SEMANAL", "Semana 4"],
+      ["RANKING_SEMANAL", null],
+      ["RANKING_GERAL", null],
     ]);
     expect(resultado?.conquistas[0]).not.toHaveProperty("referencia");
   });
