@@ -15,7 +15,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         select: {
           status: true,
           papeis: { select: { papel: true } },
-          consentimento: { select: { id: true } },
+          consentimento: { select: { versaoTermo: true } },
         },
       });
 

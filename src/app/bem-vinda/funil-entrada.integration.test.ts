@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { limparBanco } from "@/test-utils/db";
 import { decideRoute } from "@/lib/auth/route-decision";
 import { enrichSession } from "@/lib/auth/enrich-session";
+import { VERSAO_TERMO_ATUAL } from "@/lib/consentimento/versao-termo";
 
 const { mockAuth } = vi.hoisted(() => ({ mockAuth: vi.fn() }));
 vi.mock("@/auth", () => ({ auth: mockAuth }));
@@ -28,7 +29,7 @@ async function rotaPara(userId: string, pathname: string) {
     select: {
       status: true,
       papeis: { select: { papel: true } },
-      consentimento: { select: { id: true } },
+      consentimento: { select: { versaoTermo: true } },
     },
   });
   const sessao = enrichSession({ user: {}, expires: "" } as Session, userId, dbUser);
@@ -89,13 +90,13 @@ describe("funil de entrada: termo → fila de aprovação (Postgres real)", () =
     });
   });
 
-  it("conta ATIVO que aceita uma versão nova do termo não volta à fila nem avisa a gestão", async () => {
+  it("conta ATIVO com aceite de versão anterior volta ao termo; reaceitar atualiza a versão sem voltar à fila nem avisar", async () => {
     await prisma.user.create({
       data: {
         email: "gestora@x.com",
         status: "ATIVO",
         papeis: { create: { papel: "GESTORA" } },
-        consentimento: { create: { versaoTermo: "v-teste" } },
+        consentimento: { create: { versaoTermo: VERSAO_TERMO_ATUAL } },
       },
     });
     const cliente = await prisma.user.create({
@@ -103,12 +104,23 @@ describe("funil de entrada: termo → fila de aprovação (Postgres real)", () =
         email: "cliente@x.com",
         status: "ATIVO",
         papeis: { create: { papel: "CLIENTE" } },
-        consentimento: { create: { versaoTermo: "v-antiga" } },
+        consentimento: { create: { versaoTermo: "versao-anterior" } },
       },
     });
 
+    expect(await rotaPara(cliente.id, "/feed")).toEqual({ action: "redirect", to: "/bem-vinda" });
+
     mockAuth.mockResolvedValue({ user: { id: cliente.id } });
     await aceitarTermo();
+
+    // Um Consentimento por pessoa: o reaceite atualiza a mesma linha.
+    const consentimentos = await prisma.consentimento.findMany({
+      where: { userId: cliente.id },
+      select: { versaoTermo: true },
+    });
+    expect(consentimentos).toEqual([{ versaoTermo: VERSAO_TERMO_ATUAL }]);
+    expect(await rotaPara(cliente.id, "/feed")).toEqual({ action: "next" });
+    expect(await rotaPara(cliente.id, "/bem-vinda")).toEqual({ action: "redirect", to: "/" });
 
     expect(await listarPendentes()).toEqual([]);
     // Dá tempo de uma notificação indevida, se houvesse, ser gravada.

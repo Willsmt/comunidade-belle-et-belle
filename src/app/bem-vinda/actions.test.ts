@@ -33,6 +33,7 @@ vi.mock("@/lib/notificacoes/notificar", () => ({
 }));
 
 import { aceitarTermo } from "./actions";
+import { VERSAO_TERMO_ATUAL } from "@/lib/consentimento/versao-termo";
 
 async function executarTarefasAgendadas() {
   for (const tarefa of tarefasAgendadas.splice(0)) await tarefa();
@@ -62,8 +63,8 @@ describe("aceitarTermo", () => {
 
     expect(mockUpsert).toHaveBeenCalledWith({
       where: { userId: "user-1" },
-      create: { userId: "user-1", versaoTermo: "v2-rascunho" },
-      update: { versaoTermo: "v2-rascunho", aceitoEm: expect.any(Date) },
+      create: { userId: "user-1", versaoTermo: VERSAO_TERMO_ATUAL },
+      update: { versaoTermo: VERSAO_TERMO_ATUAL, aceitoEm: expect.any(Date) },
     });
     expect(resultado).toEqual({ ok: true });
   });
