@@ -128,7 +128,7 @@ describe("listarComprovacoesPendentes → aprovar/rejeitar (Postgres real)", () 
     const resultado = await obterDesafioAtivoParaCliente();
     expect(resultado?.rankingGeral).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ clienteId: cliente.id, pontos: 10 }),
+        expect.objectContaining({ clienteId: cliente.id, pontos: 10, posicao: 1 }),
       ]),
     );
 

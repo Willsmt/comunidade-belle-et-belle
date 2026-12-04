@@ -86,8 +86,8 @@ describe("DesafiosClientePage", () => {
         desafiosSurpresa: [],
       },
       itensMarcadosHoje: new Map([["i1", { validado: true }]]),
-      rankingSemanal: [{ clienteId: "cliente-1", nome: "Você", pontos: 8 }],
-      rankingGeral: [{ clienteId: "cliente-1", nome: "Você", pontos: 20 }],
+      rankingSemanal: [{ clienteId: "cliente-1", nome: "Você", pontos: 8, posicao: 1, fotoUrl: null }],
+      rankingGeral: [{ clienteId: "cliente-1", nome: "Você", pontos: 20, posicao: 1, fotoUrl: null }],
       clienteId: "cliente-1",
       fotoAntesUrl: null,
       fotoDepoisUrl: null,
@@ -223,7 +223,7 @@ describe("DesafiosClientePage", () => {
       reflexaoContinuar: null,
       fotoAntesUrl: null,
       fotoDepoisUrl: null,
-      rankingGeral: [{ clienteId: "cliente-2", nome: "Marina", pontos: 100 }],
+      rankingGeral: [{ clienteId: "cliente-2", nome: "Marina", pontos: 100, posicao: 1, fotoUrl: null }],
     } as never);
 
     render(await DesafiosClientePage());
@@ -249,9 +249,10 @@ describe("DesafiosClientePage", () => {
           clienteId: "cliente-2",
           nome: "Marina",
           pontos: 100,
+          posicao: 1,
           fotoUrl: "https://exemplo/marina.jpg",
         },
-        { clienteId: "cliente-3", nome: "Bia", pontos: 90, fotoUrl: null },
+        { clienteId: "cliente-3", nome: "Bia", pontos: 90, posicao: 2, fotoUrl: null },
       ],
     } as never);
 
@@ -341,8 +342,8 @@ describe("DesafiosClientePage", () => {
         ],
       },
       itensMarcadosHoje: new Map(),
-      rankingSemanal: [{ clienteId: "cliente-1", nome: "Marina", pontos: 8 }],
-      rankingGeral: [{ clienteId: "cliente-1", nome: "Marina", pontos: 20 }],
+      rankingSemanal: [{ clienteId: "cliente-1", nome: "Marina", pontos: 8, posicao: 1, fotoUrl: null }],
+      rankingGeral: [{ clienteId: "cliente-1", nome: "Marina", pontos: 20, posicao: 1, fotoUrl: null }],
       clienteId: "gestora-1",
       fotoAntesUrl: null,
       fotoDepoisUrl: null,
@@ -377,7 +378,7 @@ describe("DesafiosClientePage", () => {
       reflexaoContinuar: null,
       fotoAntesUrl: null,
       fotoDepoisUrl: null,
-      rankingGeral: [{ clienteId: "cliente-2", nome: "Marina", pontos: 100 }],
+      rankingGeral: [{ clienteId: "cliente-2", nome: "Marina", pontos: 100, posicao: 1, fotoUrl: null }],
     } as never);
 
     render(await DesafiosClientePage());

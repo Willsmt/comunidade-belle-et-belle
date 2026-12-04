@@ -191,7 +191,7 @@ describe("aprovação de desafio surpresa até o ranking (Postgres real)", () =>
     const depoisDeAprovar = await obterDesafioAtivoParaCliente();
 
     expect(depoisDeAprovar?.rankingGeral).toEqual([
-      { clienteId: cliente.id, nome: "Cliente", pontos: 50, fotoUrl: null },
+      { clienteId: cliente.id, nome: "Cliente", pontos: 50, posicao: 1, fotoUrl: null },
     ]);
   });
 });
