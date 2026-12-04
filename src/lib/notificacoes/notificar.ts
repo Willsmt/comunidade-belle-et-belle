@@ -1,0 +1,87 @@
+import { prisma } from "@/lib/prisma";
+import type { TipoNotificacao } from "@/generated/prisma/client";
+
+type BaseNotificacao = {
+  tipo: TipoNotificacao;
+  link: string;
+  atorId?: string | null;
+};
+
+export type DadosNotificacao = BaseNotificacao & { destinatarioId: string };
+
+// Link sempre é rota interna: notificação nunca pode virar redirect pra fora.
+function exigirLinkInterno(link: string): void {
+  if (!link.startsWith("/") || link.startsWith("//") || link.includes("\\")) {
+    throw new Error(`Link de notificação inválido: ${link}`);
+  }
+}
+
+// Notificação é efeito colateral: falha vira log e nunca derruba a ação
+// principal (curtir, comentar, aprovar...).
+async function emMelhorEsforco(contexto: string, operacao: () => Promise<unknown>) {
+  try {
+    await operacao();
+  } catch (erro) {
+    console.error(`Notificação (${contexto}) falhou:`, erro);
+  }
+}
+
+export async function notificar({
+  destinatarioId,
+  tipo,
+  link,
+  atorId = null,
+}: DadosNotificacao): Promise<void> {
+  if (atorId && atorId === destinatarioId) return;
+  await emMelhorEsforco(tipo, async () => {
+    exigirLinkInterno(link);
+    await prisma.notificacao.create({ data: { destinatarioId, tipo, link, atorId } });
+  });
+}
+
+export async function notificarVarios(
+  destinatarioIds: readonly string[],
+  { tipo, link, atorId = null }: BaseNotificacao,
+): Promise<void> {
+  const ids = [...new Set(destinatarioIds)].filter((id) => id !== atorId);
+  if (ids.length === 0) return;
+  await emMelhorEsforco(tipo, async () => {
+    exigirLinkInterno(link);
+    await prisma.notificacao.createMany({
+      data: ids.map((destinatarioId) => ({ destinatarioId, tipo, link, atorId })),
+    });
+  });
+}
+
+// Uma única notificação por (destinatário, chave) — ex.: "Ana e mais 3 curtiram".
+// Não lida: incrementa. Já lida: recomeça em 1 e volta a ficar não lida.
+export async function notificarAgrupado({
+  destinatarioId,
+  tipo,
+  link,
+  atorId = null,
+  chaveAgrupamento,
+}: DadosNotificacao & { chaveAgrupamento: string }): Promise<void> {
+  if (atorId && atorId === destinatarioId) return;
+  await emMelhorEsforco(tipo, async () => {
+    exigirLinkInterno(link);
+    const chave = { destinatarioId_chaveAgrupamento: { destinatarioId, chaveAgrupamento } };
+    const existente = await prisma.notificacao.findUnique({
+      where: chave,
+      select: { lidaEm: true },
+    });
+    if (!existente) {
+      await prisma.notificacao.create({
+        data: { destinatarioId, tipo, link, atorId, chaveAgrupamento },
+      });
+      return;
+    }
+    await prisma.notificacao.update({
+      where: chave,
+      data:
+        existente.lidaEm === null
+          ? { quantidade: { increment: 1 }, atorId }
+          : { quantidade: 1, lidaEm: null, atorId },
+    });
+  });
+}

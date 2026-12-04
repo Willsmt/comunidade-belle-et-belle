@@ -82,6 +82,9 @@ model User {
   comentarios           Comentario[]
   // contexto Pacotes de Sessões
   ciclosPacote          CicloPacote[]
+  // contexto Notificações
+  notificacoes          Notificacao[]          @relation("NotificacoesRecebidas")
+  notificacoesCausadas  Notificacao[]          @relation("NotificacoesCausadas")
   sessoesPacoteMarcadas SessaoRealizada[]
 
   @@index([status])
@@ -164,15 +167,15 @@ model RegistroMedida {
   clienteId String
   data      DateTime @default(now())
 
-  peso      Decimal? @db.Decimal(5, 2)
-  altura    Decimal? @db.Decimal(5, 2)
+  peso   Decimal? @db.Decimal(5, 2)
+  altura Decimal? @db.Decimal(5, 2)
 
   // Tronco — um valor cada, sem lado
-  ombro       Decimal? @db.Decimal(5, 2)
-  peitoBusto  Decimal? @db.Decimal(5, 2)
-  cintura     Decimal? @db.Decimal(5, 2)
-  abdomen     Decimal? @db.Decimal(5, 2)
-  quadril     Decimal? @db.Decimal(5, 2)
+  ombro      Decimal? @db.Decimal(5, 2)
+  peitoBusto Decimal? @db.Decimal(5, 2)
+  cintura    Decimal? @db.Decimal(5, 2)
+  abdomen    Decimal? @db.Decimal(5, 2)
+  quadril    Decimal? @db.Decimal(5, 2)
 
   // Membro — bilateral, lado direito/esquerdo separados
   bracoDireito        Decimal? @db.Decimal(5, 2)
@@ -192,10 +195,10 @@ model RegistroMedida {
 
   // Preservados, sem lado — só registros anteriores a esta feature continuam
   // preenchendo estes dois
-  braco     Decimal? @db.Decimal(5, 2)
-  coxa      Decimal? @db.Decimal(5, 2)
+  braco Decimal? @db.Decimal(5, 2)
+  coxa  Decimal? @db.Decimal(5, 2)
 
-  criadoEm  DateTime @default(now())
+  criadoEm DateTime @default(now())
 
   @@index([clienteId, data])
 }
@@ -521,4 +524,36 @@ model SessaoRealizada {
   criadoEm      DateTime    @default(now())
 
   @@index([cicloPacoteId, tipoSessaoId])
+}
+
+enum TipoNotificacao {
+  COMENTARIO_NO_POST
+  CURTIDA_NO_POST
+  NOVO_DESAFIO
+  POST_EM_DESTAQUE
+  FOTO_DESAFIO_APROVADA
+  FOTO_DESAFIO_REJEITADA
+  CONTA_AGUARDANDO_APROVACAO
+  FOTO_AGUARDANDO_APROVACAO
+  PLANO_RECEBIDO
+}
+
+// Sem texto de usuário: a frase é montada na leitura a partir de tipo + ator.
+// chaveAgrupamento != null => no máximo 1 por destinatário (ex.: curtidas de um post).
+model Notificacao {
+  id               String          @id @default(cuid())
+  destinatario     User            @relation("NotificacoesRecebidas", fields: [destinatarioId], references: [id], onDelete: Cascade)
+  destinatarioId   String
+  ator             User?           @relation("NotificacoesCausadas", fields: [atorId], references: [id], onDelete: SetNull)
+  atorId           String?
+  tipo             TipoNotificacao
+  link             String
+  chaveAgrupamento String?
+  quantidade       Int             @default(1)
+  lidaEm           DateTime?
+  criadoEm         DateTime        @default(now())
+  atualizadoEm     DateTime        @updatedAt
+
+  @@unique([destinatarioId, chaveAgrupamento])
+  @@index([destinatarioId, lidaEm, atualizadoEm])
 }
