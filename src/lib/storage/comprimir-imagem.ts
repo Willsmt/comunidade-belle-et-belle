@@ -35,7 +35,12 @@ async function validarFormatoReal(buffer: Buffer): Promise<void> {
 export async function comprimirImagem(buffer: Buffer): Promise<Buffer> {
   await validarFormatoReal(buffer);
   try {
+    // .rotate() sem argumento aplica a orientação do EXIF (fotos de celular
+    // vêm "deitadas" com Orientation=6/8) girando os pixels de verdade. Tem
+    // que vir antes do resize, e é necessário porque o WebP de saída descarta
+    // o EXIF — sem isso a foto fica virada.
     return await sharp(buffer, { limitInputPixels: LIMITE_PIXELS_ENTRADA })
+      .rotate()
       .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
       .webp({ quality: 80 })
       .toBuffer();
