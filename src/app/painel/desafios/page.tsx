@@ -62,6 +62,14 @@ export default async function DesafiosPage() {
                   >
                     Gerenciar categorias
                   </Link>
+                  {!desafio.ativo && (
+                    <Link
+                      href={`/painel/desafios/${desafio.id}/resultado`}
+                      className="text-sm font-medium text-primary hover:underline"
+                    >
+                      Ver resultado
+                    </Link>
+                  )}
 
                   {desafio.ativo ? (
                     <BotaoComConfirmacao
