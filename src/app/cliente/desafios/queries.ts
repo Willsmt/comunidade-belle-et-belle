@@ -52,16 +52,20 @@ async function calcularRanking(desafioId: string, periodo?: { inicio: Date; fim:
   });
   const pessoaPorId = new Map(pessoas.map((pessoa) => [pessoa.id, pessoa]));
 
+  // Conta apagada entre as duas consultas: a linha sai do ranking em vez de
+  // aparecer sem dono.
+  const linhasComPessoa = pontuacao.flatMap((linha) => {
+    const pessoa = pessoaPorId.get(linha.clienteId);
+    return pessoa ? [{ ...linha, pessoa }] : [];
+  });
+
   return Promise.all(
-    pontuacao.map(async ({ clienteId, pontos }) => {
-      const pessoa = pessoaPorId.get(clienteId);
-      return {
-        clienteId,
-        nome: nomeParaExibicao(pessoa?.name ?? null),
-        pontos,
-        fotoUrl: pessoa ? await fotoUrlDePessoa(pessoa) : null,
-      };
-    }),
+    linhasComPessoa.map(async ({ clienteId, pontos, pessoa }) => ({
+      clienteId,
+      nome: nomeParaExibicao(pessoa.name),
+      pontos,
+      fotoUrl: await fotoUrlDePessoa(pessoa),
+    })),
   );
 }
 

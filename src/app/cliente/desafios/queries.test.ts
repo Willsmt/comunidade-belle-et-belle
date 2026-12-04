@@ -170,6 +170,24 @@ describe("obterDesafioAtivoParaCliente", () => {
     ]);
   });
 
+  it("descarta do ranking quem pontuou mas não voltou na busca de pessoas (conta apagada no meio)", async () => {
+    prepararDesafioAtivo();
+    mockCalcularPontuacao.mockResolvedValue([
+      { clienteId: "cliente-apagada", pontos: 30 },
+      { clienteId: "cliente-1", pontos: 8 },
+    ]);
+    mockUserFindMany.mockResolvedValue([
+      { id: "cliente-1", name: "Você", image: null, perfil: null },
+    ]);
+
+    const resultado = await obterDesafioAtivoParaCliente();
+
+    expect(resultado?.rankingGeral).toEqual([
+      { clienteId: "cliente-1", nome: "Você", pontos: 8, fotoUrl: null },
+    ]);
+    expect(resultado?.rankingSemanal).toEqual(resultado?.rankingGeral);
+  });
+
   it("no ranking, usa a foto de perfil própria quando o cliente tem fotoChave", async () => {
     prepararDesafioAtivo();
     mockCalcularPontuacao.mockResolvedValue([{ clienteId: "cliente-2", pontos: 10 }]);
