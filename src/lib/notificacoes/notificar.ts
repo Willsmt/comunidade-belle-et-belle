@@ -85,3 +85,17 @@ export async function notificarAgrupado({
     });
   });
 }
+
+// Aviso geral (novo desafio, post em destaque): só clientes com conta ATIVA.
+export async function notificarClientesAtivas(base: BaseNotificacao): Promise<void> {
+  await emMelhorEsforco(base.tipo, async () => {
+    const clientes = await prisma.user.findMany({
+      where: { status: "ATIVO", papeis: { some: { papel: "CLIENTE" } } },
+      select: { id: true },
+    });
+    await notificarVarios(
+      clientes.map((cliente) => cliente.id),
+      base,
+    );
+  });
+}

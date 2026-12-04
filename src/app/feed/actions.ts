@@ -1,5 +1,11 @@
 "use server";
 
+import { agendarNotificacao } from "@/lib/notificacoes/agendar";
+import {
+  notificar,
+  notificarAgrupado,
+  notificarClientesAtivas,
+} from "@/lib/notificacoes/notificar";
 import { lerRotacao } from "@/lib/storage/comprimir-imagem";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -94,6 +100,13 @@ export async function criarPost(formData: FormData) {
       throw erro;
     }
 
+    if (destacarSolicitado) {
+      const autoraId = session.user.id;
+      agendarNotificacao(() =>
+        notificarClientesAtivas({ tipo: "POST_EM_DESTAQUE", link: "/feed", atorId: autoraId }),
+      );
+    }
+
     revalidatePath("/feed");
     redirect("/feed");
   });
@@ -124,6 +137,10 @@ export async function alternarDestaque(postId: string) {
           data: { destaque: true },
         }),
       ]);
+      const autoraId = post.autorId;
+      agendarNotificacao(() =>
+        notificarClientesAtivas({ tipo: "POST_EM_DESTAQUE", link: "/feed", atorId: autoraId }),
+      );
     }
 
     revalidatePath("/feed");
@@ -252,6 +269,22 @@ export async function alternarCurtida(formData: FormData) {
       await prisma.like.create({
         data: { postId, usuarioId: session.user.id },
       });
+      const postCurtidoId: string = postId;
+      const atorId = session.user.id;
+      agendarNotificacao(async () => {
+        const post = await prisma.post.findUnique({
+          where: { id: postCurtidoId },
+          select: { autorId: true },
+        });
+        if (!post) return;
+        await notificarAgrupado({
+          destinatarioId: post.autorId,
+          tipo: "CURTIDA_NO_POST",
+          link: `/feed#post-${postCurtidoId}`,
+          atorId,
+          chaveAgrupamento: `curtida:${postCurtidoId}`,
+        });
+      });
     }
 
     // Sem revalidatePath: o botão reconcilia com este retorno, evitando
@@ -283,6 +316,17 @@ export async function comentar(formData: FormData) {
     await prisma.comentario.create({
       data: { postId, autorId: session.user.id, texto: texto.trim() },
     });
+
+    const autoraDoPostId = post.autorId;
+    const atorId = session.user.id;
+    agendarNotificacao(() =>
+      notificar({
+        destinatarioId: autoraDoPostId,
+        tipo: "COMENTARIO_NO_POST",
+        link: `/feed#post-${post.id}`,
+        atorId,
+      }),
+    );
 
     revalidatePath("/feed");
   });

@@ -53,6 +53,41 @@ vi.mock("@/lib/auth/requerer-acesso-painel", () => ({
   requererSessao: mockRequererSessao,
   requererAcessoPainel: mockRequererAcessoPainel,
 }));
+const {
+  tarefasAgendadas,
+  mockNotificar,
+  mockNotificarAgrupado,
+  mockNotificarClientesAtivas,
+} = vi.hoisted(() => ({
+  tarefasAgendadas: [] as Array<() => Promise<unknown>>,
+  mockNotificar: vi.fn(),
+  mockNotificarAgrupado: vi.fn(),
+  mockNotificarClientesAtivas: vi.fn(),
+}));
+
+vi.mock("@/lib/notificacoes/agendar", () => ({
+  agendarNotificacao: (tarefa: () => Promise<unknown>) => {
+    tarefasAgendadas.push(tarefa);
+  },
+}));
+vi.mock("@/lib/notificacoes/notificar", () => ({
+  notificar: mockNotificar,
+  notificarAgrupado: mockNotificarAgrupado,
+  notificarClientesAtivas: mockNotificarClientesAtivas,
+}));
+
+// Simula o "depois da resposta": roda o que a action agendou.
+async function executarTarefasAgendadas() {
+  for (const tarefa of tarefasAgendadas.splice(0)) await tarefa();
+}
+
+beforeEach(() => {
+  tarefasAgendadas.length = 0;
+  mockNotificar.mockReset().mockResolvedValue(undefined);
+  mockNotificarAgrupado.mockReset().mockResolvedValue(undefined);
+  mockNotificarClientesAtivas.mockReset().mockResolvedValue(undefined);
+});
+
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     post: {
@@ -1140,5 +1175,97 @@ describe("alternarDestaque", () => {
     });
     expect(mockTransaction).not.toHaveBeenCalled();
     expect(mockRevalidatePath).toHaveBeenCalledWith("/feed");
+  });
+});
+
+describe("notificações do feed", () => {
+  it("comentar notifica a autora do post, só depois da resposta", async () => {
+    mockRequererSessao.mockResolvedValue(buildSessao("cliente-2"));
+    mockPostFindUnique.mockResolvedValue({ id: "post-1", autorId: "cliente-1" });
+    mockComentarioCreate.mockResolvedValue({});
+
+    await comentar(buildFormDataComentar("post-1", "Que lindo!"));
+    expect(mockNotificar).not.toHaveBeenCalled();
+
+    await executarTarefasAgendadas();
+    expect(mockNotificar).toHaveBeenCalledWith({
+      destinatarioId: "cliente-1",
+      tipo: "COMENTARIO_NO_POST",
+      link: "/feed#post-post-1",
+      atorId: "cliente-2",
+    });
+  });
+
+  it("curtir notifica a autora de forma agrupada; descurtir não notifica", async () => {
+    mockRequererSessao.mockResolvedValue(buildSessao("cliente-2"));
+    mockLikeFindUnique.mockResolvedValueOnce(null);
+    mockLikeCreate.mockResolvedValue({});
+    mockLikeCount.mockResolvedValue(1);
+    mockPostFindUnique.mockResolvedValue({ autorId: "cliente-1" });
+
+    await alternarCurtida(buildFormDataPostId("post-1"));
+    await executarTarefasAgendadas();
+    expect(mockNotificarAgrupado).toHaveBeenCalledWith({
+      destinatarioId: "cliente-1",
+      tipo: "CURTIDA_NO_POST",
+      link: "/feed#post-post-1",
+      atorId: "cliente-2",
+      chaveAgrupamento: "curtida:post-1",
+    });
+
+    mockNotificarAgrupado.mockClear();
+    mockLikeFindUnique.mockResolvedValueOnce({ id: "like-1" });
+    mockLikeDelete.mockResolvedValue({});
+    await alternarCurtida(buildFormDataPostId("post-1"));
+    await executarTarefasAgendadas();
+    expect(mockNotificarAgrupado).not.toHaveBeenCalled();
+  });
+
+  it("criar post em destaque avisa as clientes ativas", async () => {
+    mockRequererSessao.mockResolvedValue(buildSessao("gestora-1", ["GESTORA"]));
+    mockRequererAcessoPainel.mockResolvedValue(buildSessao("gestora-1", ["GESTORA"]));
+    mockTransaction.mockResolvedValue([]);
+
+    await expect(
+      criarPost(buildFormDataCriar({ texto: "Novidade!", destaque: true })),
+    ).rejects.toThrow("NEXT_REDIRECT");
+    await executarTarefasAgendadas();
+
+    expect(mockNotificarClientesAtivas).toHaveBeenCalledWith({
+      tipo: "POST_EM_DESTAQUE",
+      link: "/feed",
+      atorId: "gestora-1",
+    });
+  });
+
+  it("post comum não gera aviso geral", async () => {
+    mockRequererSessao.mockResolvedValue(buildSessao("cliente-1"));
+    mockPostCreate.mockResolvedValue({});
+
+    await expect(criarPost(buildFormDataCriar({ texto: "Oi" }))).rejects.toThrow("NEXT_REDIRECT");
+    await executarTarefasAgendadas();
+
+    expect(mockNotificarClientesAtivas).not.toHaveBeenCalled();
+  });
+
+  it("marcar destaque avisa as clientes ativas; desmarcar não", async () => {
+    mockRequererAcessoPainel.mockResolvedValue(buildSessao("gestora-1", ["GESTORA"]));
+    mockTransaction.mockResolvedValue([]);
+    mockPostFindUnique.mockResolvedValueOnce({ id: "post-1", autorId: "cliente-1", destaque: false });
+
+    await alternarDestaque("post-1");
+    await executarTarefasAgendadas();
+    expect(mockNotificarClientesAtivas).toHaveBeenCalledWith({
+      tipo: "POST_EM_DESTAQUE",
+      link: "/feed",
+      atorId: "cliente-1",
+    });
+
+    mockNotificarClientesAtivas.mockClear();
+    mockPostFindUnique.mockResolvedValueOnce({ id: "post-1", autorId: "cliente-1", destaque: true });
+    mockPostUpdate.mockResolvedValue({});
+    await alternarDestaque("post-1");
+    await executarTarefasAgendadas();
+    expect(mockNotificarClientesAtivas).not.toHaveBeenCalled();
   });
 });
