@@ -200,7 +200,7 @@ O script importa `@/lib/prisma` e `@/lib/desafios/pontuacao`, então precisa de 
 
 ### Relatório de resultado no painel
 
-`/painel/desafios/[desafioId]/resultado` (`page.tsx` chama `requererAcessoPainelOuRedirecionar()`; id inexistente → `notFound()`). O link "Ver resultado" aparece em `/painel/desafios` para cada desafio encerrado. `obterResultadoDesafio` (`resultado/queries.ts`) traz:
+`/painel/desafios/[desafioId]/resultado` (`page.tsx` e `obterResultadoDesafio` chamam `requererAcessoPainelOuRedirecionar()`; id inexistente → `notFound()`). O link "Ver resultado" aparece em `/painel/desafios` para cada desafio encerrado. `obterResultadoDesafio` (`resultado/queries.ts`) traz:
 
 | Bloco | Conteúdo |
 | --- | --- |
@@ -208,7 +208,7 @@ O script importa `@/lib/prisma` e `@/lib/desafios/pontuacao`, então precisa de 
 | Desafio ainda ativo | Só o aviso "Este desafio ainda está em andamento. O resultado é congelado quando ele for encerrado." |
 | Resumo | Participantes (linhas de `ResultadoDesafio`), marcações validadas e participações em surpresa validadas do desafio |
 | Classificação final | Todas as linhas de `ResultadoDesafio` por `posicao` (top 3 destacado), com link para o perfil; sem linhas: "Ninguém pontuou neste desafio." |
-| Emblemas concedidos | Todas as `Conquista` do desafio, com nome do emblema e tipo ("Ranking semanal", "Campeã geral", "Bônus") mais a `referencia` |
+| Emblemas concedidos | Todas as `Conquista` do desafio, com nome do emblema e tipo ("Ranking semanal", "Campeã geral", "Bônus") mais um detalhe: no bônus, um resumo da `RegraBonus` cujo id está em `referencia` ("3 itens no dia", "Combo (A + B)", `Categoria "Pele"`), ou nada se a regra foi removida; no ranking semanal, a própria `referencia` |
 
 Como é tela do painel, o nome exibido é `name ?? email` (ver [`docs/architecture.md`](../architecture.md#nome-exibido-para-outra-usuária-nomeparaexibicao)).
 

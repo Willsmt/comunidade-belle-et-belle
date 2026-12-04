@@ -118,7 +118,7 @@ export default async function ResultadoDesafioPage({
                   </div>
                   <Badge variant="secondary">
                     {ROTULO_TIPO[conquista.tipo]}
-                    {conquista.referencia ? ` · ${conquista.referencia}` : ""}
+                    {conquista.detalhe ? ` · ${conquista.detalhe}` : ""}
                   </Badge>
                 </li>
               ))}

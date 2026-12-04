@@ -47,6 +47,7 @@ vi.mock("@/lib/storage/comprovantes-surpresa", () => ({
 import * as aprovacoes from "./aprovacoes/queries";
 import * as desafios from "./desafios/queries";
 import * as detalheDesafio from "./desafios/[desafioId]/queries";
+import * as resultadoDesafio from "./desafios/[desafioId]/resultado/queries";
 import * as emblemas from "./desafios/emblemas/queries";
 import * as membros from "./membros/queries";
 import * as detalheMembro from "./membros/[membroId]/queries";
@@ -59,6 +60,7 @@ const LEITURAS: [string, () => Promise<unknown>][] = [
   ["aprovacoes.contarCadastrosSemTermo", () => aprovacoes.contarCadastrosSemTermo()],
   ["desafios.listarDesafios", () => desafios.listarDesafios()],
   ["desafios/[id].obterDesafioComCategorias", () => detalheDesafio.obterDesafioComCategorias("d1")],
+  ["desafios/[id]/resultado.obterResultadoDesafio", () => resultadoDesafio.obterResultadoDesafio("d1")],
   ["emblemas.listarEmblemas", () => emblemas.listarEmblemas()],
   ["membros.listarMembros", () => membros.listarMembros()],
   ["membros.contarAdminsGestorasAtivos", () => membros.contarAdminsGestorasAtivos()],

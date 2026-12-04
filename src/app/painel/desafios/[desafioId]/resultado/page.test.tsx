@@ -85,7 +85,7 @@ describe("ResultadoDesafioPage", () => {
         {
           id: "q1",
           tipo: "RANKING_GERAL",
-          referencia: null,
+          detalhe: null,
           emblema: { nome: "Coroa" },
           cliente: { id: "c1", name: "Juliana", email: "j@x.com" },
         },
@@ -106,5 +106,33 @@ describe("ResultadoDesafioPage", () => {
 
     expect(screen.getByText(/ninguém pontuou neste desafio/i)).toBeInTheDocument();
     expect(screen.getByText(/nenhum emblema concedido/i)).toBeInTheDocument();
+  });
+
+  it("o badge de bônus mostra a descrição da regra, ou só o tipo quando não há", async () => {
+    vi.mocked(obterResultadoDesafio).mockResolvedValue({
+      ...base,
+      conquistas: [
+        {
+          id: "q1",
+          tipo: "BONUS",
+          detalhe: "Combo (Hidratar + Protetor)",
+          emblema: { nome: "Estrela" },
+          cliente: { id: "c1", name: "Juliana", email: "j@x.com" },
+        },
+        {
+          id: "q2",
+          tipo: "BONUS",
+          detalhe: null,
+          emblema: { nome: "Lua" },
+          cliente: { id: "c2", name: "Bia", email: "b@x.com" },
+        },
+      ],
+    } as never);
+
+    render(await ResultadoDesafioPage({ params }));
+
+    const lista = screen.getByRole("list", { name: /emblemas concedidos/i });
+    expect(within(lista).getByText("Bônus · Combo (Hidratar + Protetor)")).toBeInTheDocument();
+    expect(within(lista).getByText("Bônus")).toBeInTheDocument();
   });
 });

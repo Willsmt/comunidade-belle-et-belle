@@ -118,6 +118,7 @@ Telas do painel cobertas pela variante de leitura (page e queries):
 | `/painel/vinculos` | sim | `listarVinculos`, `listarClientesEParcerias` |
 | `/painel/desafios` | sim | `listarDesafios` (inclui `comprovacoesPendentes` do desafio ativo, mostrado na confirmação do Encerrar) |
 | `/painel/desafios/[desafioId]` | sim | `obterDesafioComCategorias` |
+| `/painel/desafios/[desafioId]/resultado` | sim | `obterResultadoDesafio` |
 | `/painel/desafios/emblemas` | sim | `listarEmblemas` |
 | `/painel/pacotes` | sim | `listarTiposSessao`, `listarTiposPacote` |
 

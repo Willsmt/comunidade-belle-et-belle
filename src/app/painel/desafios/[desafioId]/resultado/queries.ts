@@ -1,8 +1,36 @@
 import { prisma } from "@/lib/prisma";
+import { requererAcessoPainelOuRedirecionar } from "@/lib/auth/requerer-acesso-painel";
 
 const pessoa = { select: { id: true, name: true, email: true } } as const;
 
+type RegraParaDescrever = {
+  id: string;
+  tipo: "LIMIAR_DIARIO" | "COMBO" | "CATEGORIA_COMPLETA";
+  limiarItens: number | null;
+  categoriaId: string | null;
+  itensCombo: { descricao: string }[];
+};
+
+// Conquista BONUS guarda o id da RegraBonus em `referencia`: no relatório vira
+// um resumo da regra. Regra removida depois → null (o badge fica só "Bônus").
+function descreverRegraBonus(
+  regra: RegraParaDescrever | undefined,
+  categorias: { id: string; nome: string }[],
+) {
+  if (!regra) return null;
+  if (regra.tipo === "LIMIAR_DIARIO") {
+    return regra.limiarItens === null ? null : `${regra.limiarItens} itens no dia`;
+  }
+  if (regra.tipo === "COMBO") {
+    return `Combo (${regra.itensCombo.map((item) => item.descricao).join(" + ")})`;
+  }
+  const categoria = categorias.find((c) => c.id === regra.categoriaId);
+  return categoria ? `Categoria "${categoria.nome}"` : null;
+}
+
 export async function obterResultadoDesafio(desafioId: string) {
+  await requererAcessoPainelOuRedirecionar();
+
   const desafio = await prisma.desafio.findUnique({
     where: { id: desafioId },
     select: {
@@ -25,6 +53,16 @@ export async function obterResultadoDesafio(desafioId: string) {
           cliente: pessoa,
         },
       },
+      regrasBonus: {
+        select: {
+          id: true,
+          tipo: true,
+          limiarItens: true,
+          categoriaId: true,
+          itensCombo: { select: { descricao: true }, orderBy: { descricao: "asc" } },
+        },
+      },
+      categorias: { select: { id: true, nome: true } },
     },
   });
 
@@ -39,5 +77,20 @@ export async function obterResultadoDesafio(desafioId: string) {
     }),
   ]);
 
-  return { ...desafio, marcacoesValidadas, participacoesSurpresaValidadas };
+  const { regrasBonus, categorias, conquistas, ...resto } = desafio;
+  return {
+    ...resto,
+    conquistas: conquistas.map(({ referencia, ...conquista }) => ({
+      ...conquista,
+      detalhe:
+        conquista.tipo === "BONUS"
+          ? descreverRegraBonus(
+              regrasBonus.find((regra) => regra.id === referencia),
+              categorias,
+            )
+          : referencia,
+    })),
+    marcacoesValidadas,
+    participacoesSurpresaValidadas,
+  };
 }

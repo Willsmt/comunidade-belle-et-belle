@@ -78,4 +78,68 @@ describe("obterResultadoDesafio (Postgres real)", () => {
       }),
     ]);
   });
+
+  it("descreve a regra de bônus da conquista em vez do id cru; regra removida fica sem detalhe", async () => {
+    const desafio = await prisma.desafio.create({
+      data: {
+        titulo: "Glow Up",
+        dataInicio: new Date("2026-09-01"),
+        dataFim: new Date("2026-09-30"),
+        ativo: false,
+      },
+    });
+    const ana = await prisma.user.create({ data: { name: "ana", email: "ana@teste.com" } });
+    const categoria = await prisma.categoriaDesafio.create({
+      data: { desafioId: desafio.id, nome: "Pele", cor: "#f5c" },
+    });
+    const [hidratar, protetor] = await Promise.all(
+      ["Hidratar", "Protetor"].map((descricao) =>
+        prisma.itemDesafio.create({ data: { categoriaId: categoria.id, descricao, pontos: 5 } }),
+      ),
+    );
+    const emblema = await prisma.emblema.create({ data: { nome: "Estrela" } });
+    const limiar = await prisma.regraBonus.create({
+      data: { desafioId: desafio.id, tipo: "LIMIAR_DIARIO", pontosExtras: 5, limiarItens: 3 },
+    });
+    const combo = await prisma.regraBonus.create({
+      data: {
+        desafioId: desafio.id,
+        tipo: "COMBO",
+        pontosExtras: 5,
+        itensCombo: { connect: [{ id: hidratar.id }, { id: protetor.id }] },
+      },
+    });
+    const completa = await prisma.regraBonus.create({
+      data: { desafioId: desafio.id, tipo: "CATEGORIA_COMPLETA", pontosExtras: 5, categoriaId: categoria.id },
+    });
+    const conquistas = [
+      { tipo: "BONUS", referencia: limiar.id },
+      { tipo: "BONUS", referencia: combo.id },
+      { tipo: "BONUS", referencia: completa.id },
+      { tipo: "BONUS", referencia: "regra-removida" },
+      { tipo: "RANKING_SEMANAL", referencia: "semana-0" },
+    ] as const;
+    for (const [i, conquista] of conquistas.entries()) {
+      await prisma.conquista.create({
+        data: {
+          ...conquista,
+          clienteId: ana.id,
+          desafioId: desafio.id,
+          emblemaId: emblema.id,
+          criadoEm: new Date(Date.UTC(2026, 8, 10, 12, i)),
+        },
+      });
+    }
+
+    const resultado = await obterResultadoDesafio(desafio.id);
+
+    expect(resultado?.conquistas.map((c) => [c.tipo, c.detalhe])).toEqual([
+      ["BONUS", "3 itens no dia"],
+      ["BONUS", "Combo (Hidratar + Protetor)"],
+      ["BONUS", 'Categoria "Pele"'],
+      ["BONUS", null],
+      ["RANKING_SEMANAL", "semana-0"],
+    ]);
+    expect(resultado?.conquistas[0]).not.toHaveProperty("referencia");
+  });
 });
