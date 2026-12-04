@@ -7,6 +7,7 @@ vi.mock("./actions", () => ({
   excluirFoto: vi.fn(),
 }));
 
+import { cancelarDialogo, confirmarDialogo } from "@/test-utils/dialogo-confirmacao";
 import { ItemFoto } from "./item-foto";
 import { alternarVisibilidadeFoto, excluirFoto } from "./actions";
 
@@ -25,13 +26,10 @@ function renderizar(publica: boolean, totalPosts: number) {
 }
 
 describe("ItemFoto", () => {
-  let confirmSpy: ReturnType<typeof vi.spyOn>;
-
   beforeEach(() => {
     vi.mocked(alternarVisibilidadeFoto).mockReset().mockResolvedValue(undefined);
     vi.mocked(excluirFoto).mockReset().mockResolvedValue(undefined);
     vi.restoreAllMocks();
-    confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
   });
 
   describe("tornar privada", () => {
@@ -41,7 +39,7 @@ describe("ItemFoto", () => {
       fireEvent.click(screen.getByRole("button", { name: "Tornar privada" }));
 
       await waitFor(() => expect(alternarVisibilidadeFoto).toHaveBeenCalledTimes(1));
-      expect(confirmSpy).not.toHaveBeenCalled();
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
 
     it("com 1 post: confirmação no singular", async () => {
@@ -49,27 +47,27 @@ describe("ItemFoto", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Tornar privada" }));
 
-      expect(confirmSpy).toHaveBeenCalledWith(
+      await confirmarDialogo(
         "Esta foto está em 1 post no feed. Ao torná-la privada, esse post será apagado. Deseja continuar?",
       );
       await waitFor(() => expect(alternarVisibilidadeFoto).toHaveBeenCalledTimes(1));
     });
 
-    it("com N posts: confirmação no plural", () => {
+    it("com N posts: confirmação no plural", async () => {
       renderizar(true, 3);
 
       fireEvent.click(screen.getByRole("button", { name: "Tornar privada" }));
 
-      expect(confirmSpy).toHaveBeenCalledWith(
+      await confirmarDialogo(
         "Esta foto está em 3 posts no feed. Ao torná-la privada, esses posts serão apagados. Deseja continuar?",
       );
     });
 
-    it("cancelar a confirmação não chama a action", () => {
-      confirmSpy.mockReturnValue(false);
+    it("cancelar a confirmação não chama a action", async () => {
       renderizar(true, 2);
 
       fireEvent.click(screen.getByRole("button", { name: "Tornar privada" }));
+      await cancelarDialogo();
 
       expect(alternarVisibilidadeFoto).not.toHaveBeenCalled();
     });
@@ -81,36 +79,36 @@ describe("ItemFoto", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tornar pública" }));
 
     await waitFor(() => expect(alternarVisibilidadeFoto).toHaveBeenCalledTimes(1));
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
   describe("excluir", () => {
-    it("sem posts: mantém a confirmação atual", () => {
+    it("sem posts: mantém a confirmação atual", async () => {
       renderizar(true, 0);
 
       fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
 
-      expect(confirmSpy).toHaveBeenCalledWith(
+      await confirmarDialogo(
         "Excluir essa foto de evolução? Essa ação não pode ser desfeita.",
       );
     });
 
-    it("com 1 post: confirmação no singular", () => {
+    it("com 1 post: confirmação no singular", async () => {
       renderizar(true, 1);
 
       fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
 
-      expect(confirmSpy).toHaveBeenCalledWith(
+      await confirmarDialogo(
         "Esta foto está em 1 post no feed, que também será apagado. Deseja excluir?",
       );
     });
 
-    it("com N posts: confirmação no plural", () => {
+    it("com N posts: confirmação no plural", async () => {
       renderizar(true, 2);
 
       fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
 
-      expect(confirmSpy).toHaveBeenCalledWith(
+      await confirmarDialogo(
         "Esta foto está em 2 posts no feed, que também serão apagados. Deseja excluir?",
       );
     });

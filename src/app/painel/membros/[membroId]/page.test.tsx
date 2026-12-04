@@ -9,6 +9,7 @@ import MembroPacotePage from "./page";
 import { obterMembro, obterCicloAtivo, listarHistoricoCiclos } from "./queries";
 import { listarTiposPacote } from "../../pacotes/queries";
 import { vincularPacote } from "./actions";
+import { cancelarDialogo, confirmarDialogo } from "@/test-utils/dialogo-confirmacao";
 
 vi.mock("./queries", () => ({
   obterMembro: vi.fn(),
@@ -170,11 +171,8 @@ describe("MembroPacotePage", () => {
   });
 
   describe("renovar pacote (com ciclo ativo)", () => {
-    let confirmSpy: ReturnType<typeof vi.spyOn>;
-
     beforeEach(() => {
       vi.mocked(vincularPacote).mockReset();
-      confirmSpy = vi.spyOn(window, "confirm");
 
       vi.mocked(obterMembro).mockResolvedValue({
         id: "cliente-1",
@@ -206,7 +204,6 @@ describe("MembroPacotePage", () => {
     });
 
     it("ao confirmar, abre a confirmação mostrando o contador do ciclo atual e chama vincularPacote", async () => {
-      confirmSpy.mockReturnValue(true);
       vi.mocked(vincularPacote).mockResolvedValue(undefined);
 
       render(await MembroPacotePage({ params: buildParams("cliente-1") }));
@@ -216,15 +213,13 @@ describe("MembroPacotePage", () => {
       });
       fireEvent.click(screen.getByRole("button", { name: /renovar pacote/i }));
 
-      expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining("Aplicação 3/4"));
+      await confirmarDialogo(/Aplicação 3\/4/);
       await waitFor(() =>
         expect(vincularPacote).toHaveBeenCalledWith("cliente-1", "tp1"),
       );
     });
 
     it("ao cancelar a confirmação, não chama vincularPacote", async () => {
-      confirmSpy.mockReturnValue(false);
-
       render(await MembroPacotePage({ params: buildParams("cliente-1") }));
 
       fireEvent.change(screen.getByLabelText(/tipo de pacote/i), {
@@ -232,7 +227,9 @@ describe("MembroPacotePage", () => {
       });
       fireEvent.click(screen.getByRole("button", { name: /renovar pacote/i }));
 
-      expect(confirmSpy).toHaveBeenCalled();
+      await cancelarDialogo();
+
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
       expect(vincularPacote).not.toHaveBeenCalled();
     });
   });

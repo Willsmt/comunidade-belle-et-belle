@@ -21,6 +21,7 @@ vi.mock("./actions", () => ({
 import FeedPage from "./page";
 import { listarPosts, obterPostDestaque, obterTeaserDesafioAtivo } from "./queries";
 import { apagarPost, alternarCurtida, comentar, alternarDestaque } from "./actions";
+import { confirmarDialogo } from "@/test-utils/dialogo-confirmacao";
 
 function buildSearchParams(cursor?: string) {
   return Promise.resolve(cursor ? { cursor } : {});
@@ -313,7 +314,6 @@ describe("FeedPage", () => {
   });
 
   it("pede confirmação e mostra a mensagem de erro original quando apagar post falha", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     mockAuth.mockResolvedValue(buildSessao("cliente-1"));
     vi.mocked(obterTeaserDesafioAtivo).mockResolvedValue(null);
     vi.mocked(listarPosts).mockResolvedValue({
@@ -326,7 +326,7 @@ describe("FeedPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /apagar post/i }));
 
-    expect(window.confirm).toHaveBeenCalled();
+    await confirmarDialogo();
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("Acesso negado"),
     );

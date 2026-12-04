@@ -5,6 +5,7 @@ import FotosPage from "./page";
 import { redirect } from "next/navigation";
 import { listarFotos } from "./queries";
 import { enviarFoto, alternarVisibilidadeFoto, excluirFoto } from "./actions";
+import { confirmarDialogo } from "@/test-utils/dialogo-confirmacao";
 
 const { mockRefresh, mockAuth } = vi.hoisted(() => ({
   mockRefresh: vi.fn(),
@@ -113,7 +114,6 @@ describe("FotosPage", () => {
   });
 
   it("pede confirmação e mostra a mensagem de erro original quando excluir falha", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     vi.mocked(listarFotos).mockResolvedValue([
       {
         id: "foto-1",
@@ -131,7 +131,7 @@ describe("FotosPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /excluir/i }));
 
-    expect(window.confirm).toHaveBeenCalled();
+    await confirmarDialogo();
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("Foto não encontrada"),
     );

@@ -12,6 +12,7 @@ import {
 } from "./actions";
 import { auth } from "@/auth";
 import type { Papel, StatusConta } from "@/generated/prisma/client";
+import { confirmarDialogo } from "@/test-utils/dialogo-confirmacao";
 
 vi.mock("./queries", () => ({
   listarMembros: vi.fn(),
@@ -65,7 +66,6 @@ describe("MembrosPage", () => {
     vi.mocked(revogarGestora).mockReset();
     vi.mocked(contarAdminsGestorasAtivos).mockReset();
     vi.mocked(auth).mockReset();
-    vi.spyOn(window, "confirm").mockReturnValue(true);
 
     vi.mocked(contarAdminsGestorasAtivos).mockResolvedValue(2);
     vi.mocked(auth).mockResolvedValue({
@@ -113,7 +113,7 @@ describe("MembrosPage", () => {
       screen.getByRole("button", { name: /revogar parceria/i }),
     );
 
-    expect(window.confirm).toHaveBeenCalledWith(
+    await confirmarDialogo(
       expect.not.stringMatching(/vínculo/i),
     );
     await waitFor(() =>
@@ -133,7 +133,7 @@ describe("MembrosPage", () => {
       screen.getByRole("button", { name: /revogar parceria/i }),
     );
 
-    expect(window.confirm).toHaveBeenCalledWith(
+    await confirmarDialogo(
       expect.stringContaining("3 vínculo(s) ativo(s)"),
     );
     await waitFor(() =>
@@ -235,6 +235,7 @@ describe("MembrosPage", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /revogar gestora/i }),
     );
+    await confirmarDialogo();
 
     await waitFor(() =>
       expect(revogarGestora).toHaveBeenCalledWith("membro-1"),

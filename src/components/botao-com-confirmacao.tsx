@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
+import { DialogoConfirmacao } from "@/components/dialogo-confirmacao";
 
 export function BotaoComConfirmacao({
   label,
@@ -17,10 +18,7 @@ export function BotaoComConfirmacao({
   const [isPending, startTransition] = useTransition();
   const [erro, setErro] = useState<string | null>(null);
 
-  function handleClick() {
-    if (!window.confirm(mensagemConfirmacao)) {
-      return;
-    }
+  function executar() {
     setErro(null);
     startTransition(async () => {
       try {
@@ -37,15 +35,15 @@ export function BotaoComConfirmacao({
 
   return (
     <div className="flex flex-col items-start gap-1">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={handleClick}
-        disabled={isPending || disabled}
-      >
-        {isPending ? "..." : label}
-      </Button>
+      <DialogoConfirmacao
+        mensagem={mensagemConfirmacao}
+        onConfirmar={executar}
+        gatilho={
+          <Button type="button" variant="outline" size="sm" disabled={isPending || disabled}>
+            {isPending ? "..." : label}
+          </Button>
+        }
+      />
       {erro && (
         <p role="alert" className="text-xs text-destructive">
           {erro}

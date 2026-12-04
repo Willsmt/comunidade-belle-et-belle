@@ -17,6 +17,7 @@ import {
   excluirTipoPacote,
   reativarTipoPacote,
 } from "./actions";
+import { confirmarDialogo } from "@/test-utils/dialogo-confirmacao";
 
 vi.mock("./queries", () => ({
   listarTiposSessao: vi.fn(),
@@ -141,7 +142,6 @@ describe("PacotesPage", () => {
     });
 
     it("clicar em Excluir (confirmando) chama excluirTipoSessao com o id", async () => {
-      const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
       vi.mocked(listarTiposSessao).mockResolvedValue([
         { id: "ts1", nome: "Aplicação", ativo: true, criadoEm: new Date() },
       ] as never);
@@ -151,7 +151,7 @@ describe("PacotesPage", () => {
 
       fireEvent.click(screen.getByRole("button", { name: /excluir tipo de sessão/i }));
 
-      expect(confirmSpy).toHaveBeenCalled();
+      await confirmarDialogo();
       await waitFor(() => expect(excluirTipoSessao).toHaveBeenCalledWith("ts1"));
     });
 
@@ -226,7 +226,6 @@ describe("PacotesPage", () => {
     });
 
     it("clicar em Excluir (confirmando) chama excluirTipoPacote com o id", async () => {
-      const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
       vi.mocked(listarTiposSessao).mockResolvedValue(tiposSessaoBase as never);
       vi.mocked(listarTiposPacote).mockResolvedValue([
         {
@@ -243,7 +242,7 @@ describe("PacotesPage", () => {
 
       fireEvent.click(screen.getByRole("button", { name: /excluir tipo de pacote/i }));
 
-      expect(confirmSpy).toHaveBeenCalled();
+      await confirmarDialogo();
       await waitFor(() => expect(excluirTipoPacote).toHaveBeenCalledWith("tp1"));
     });
 

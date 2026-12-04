@@ -9,6 +9,7 @@ import AprovacoesPage from "./page";
 import { listarPendentes, listarComprovacoesPendentes } from "./queries";
 import { aprovarConta, rejeitarConta, aprovarMarcacaoItem, rejeitarMarcacaoItem } from "./actions";
 import { aprovarParticipacao, rejeitarParticipacao } from "../desafios/[desafioId]/actions";
+import { confirmarDialogo } from "@/test-utils/dialogo-confirmacao";
 
 vi.mock("./queries", () => ({
   listarPendentes: vi.fn(),
@@ -40,7 +41,6 @@ describe("AprovacoesPage", () => {
     vi.mocked(rejeitarMarcacaoItem).mockReset();
     vi.mocked(aprovarParticipacao).mockReset();
     vi.mocked(rejeitarParticipacao).mockReset();
-    vi.spyOn(window, "confirm").mockReturnValue(true);
   });
 
   it("mostra a mensagem de vazio quando não há nenhuma pendência (contas, itens ou surpresa)", async () => {
@@ -89,7 +89,7 @@ describe("AprovacoesPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /rejeitar/i }));
 
-    expect(window.confirm).toHaveBeenCalled();
+    await confirmarDialogo();
     await waitFor(() => expect(rejeitarConta).toHaveBeenCalledWith("user-1"));
   });
 
@@ -177,7 +177,7 @@ describe("AprovacoesPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^rejeitar$/i }));
 
-    expect(window.confirm).toHaveBeenCalled();
+    await confirmarDialogo();
     await waitFor(() => expect(rejeitarMarcacaoItem).toHaveBeenCalledWith("m1"));
   });
 

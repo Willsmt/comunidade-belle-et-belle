@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CardMedida } from "./card-medida";
 import { editarRegistroMedida, excluirRegistroMedida } from "./actions";
+import { confirmarDialogo } from "@/test-utils/dialogo-confirmacao";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
@@ -45,7 +46,6 @@ describe("CardMedida", () => {
   beforeEach(() => {
     vi.mocked(editarRegistroMedida).mockReset();
     vi.mocked(excluirRegistroMedida).mockReset();
-    vi.spyOn(window, "confirm").mockReturnValue(true);
   });
 
   it("mostra os dados e os botões Editar/Excluir por padrão", () => {
@@ -100,7 +100,7 @@ describe("CardMedida", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /excluir/i }));
 
-    expect(window.confirm).toHaveBeenCalled();
+    await confirmarDialogo();
     await waitFor(() => expect(excluirRegistroMedida).toHaveBeenCalledWith("m1"));
   });
 });
