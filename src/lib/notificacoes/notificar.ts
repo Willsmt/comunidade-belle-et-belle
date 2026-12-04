@@ -100,6 +100,36 @@ export async function notificarClientesAtivas(base: BaseNotificacao): Promise<vo
   });
 }
 
+// Aviso geral com no máximo uma notificação por cliente e chave (ex.: um
+// "desafio encerrado" por desafio). Quem já tem volta a não lida e sobe pro
+// topo da lista; quem não tem recebe a primeira.
+export async function notificarClientesAtivasPorChave({
+  tipo,
+  link,
+  chaveAgrupamento,
+}: Omit<BaseNotificacao, "atorId"> & { chaveAgrupamento: string }): Promise<void> {
+  await emMelhorEsforco(tipo, async () => {
+    exigirLinkInterno(link);
+    const clientes = await prisma.user.findMany({
+      where: { status: "ATIVO", papeis: { some: { papel: "CLIENTE" } } },
+      select: { id: true },
+    });
+    const ids = clientes.map((cliente) => cliente.id);
+    if (ids.length === 0) return;
+
+    await prisma.$transaction([
+      prisma.notificacao.updateMany({
+        where: { destinatarioId: { in: ids }, chaveAgrupamento },
+        data: { tipo, link, quantidade: 1, lidaEm: null, atualizadoEm: new Date() },
+      }),
+      prisma.notificacao.createMany({
+        data: ids.map((destinatarioId) => ({ destinatarioId, tipo, link, chaveAgrupamento })),
+        skipDuplicates: true,
+      }),
+    ]);
+  });
+}
+
 // Fila de aprovação: quem administra (GESTORA ou ADMIN) com conta ATIVA.
 export async function notificarGestao(base: BaseNotificacao): Promise<void> {
   await emMelhorEsforco(base.tipo, async () => {

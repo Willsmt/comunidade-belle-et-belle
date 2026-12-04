@@ -1,7 +1,17 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockCreate, mockCreateMany, mockFindUnique, mockUpdate, mockUserFindMany } = vi.hoisted(() => ({
+const {
+  mockCreate,
+  mockCreateMany,
+  mockFindUnique,
+  mockUpdate,
+  mockUpdateMany,
+  mockTransaction,
+  mockUserFindMany,
+} = vi.hoisted(() => ({
+  mockUpdateMany: vi.fn(),
+  mockTransaction: vi.fn(),
   mockUserFindMany: vi.fn(),
   mockCreate: vi.fn(),
   mockCreateMany: vi.fn(),
@@ -17,7 +27,9 @@ vi.mock("@/lib/prisma", () => ({
       createMany: mockCreateMany,
       findUnique: mockFindUnique,
       update: mockUpdate,
+      updateMany: mockUpdateMany,
     },
+    $transaction: mockTransaction,
   },
 }));
 
@@ -25,6 +37,7 @@ import {
   notificar,
   notificarAgrupado,
   notificarClientesAtivas,
+  notificarClientesAtivasPorChave,
   notificarGestao,
   notificarVarios,
 } from "./notificar";
@@ -32,9 +45,10 @@ import {
 let mockConsoleError: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
-  for (const m of [mockCreate, mockCreateMany, mockFindUnique, mockUpdate, mockUserFindMany]) {
+  for (const m of [mockCreate, mockCreateMany, mockFindUnique, mockUpdate, mockUpdateMany, mockUserFindMany]) {
     m.mockReset().mockResolvedValue({});
   }
+  mockTransaction.mockReset().mockImplementation((ops: unknown[]) => Promise.all(ops));
   mockConsoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -175,6 +189,67 @@ describe("notificarClientesAtivas", () => {
       notificarClientesAtivas({ tipo: "NOVO_DESAFIO", link: "/cliente/desafios" }),
     ).resolves.toBeUndefined();
     expect(mockCreateMany).not.toHaveBeenCalled();
+    expect(mockConsoleError).toHaveBeenCalled();
+  });
+});
+
+describe("notificarClientesAtivasPorChave", () => {
+  const base = {
+    tipo: "DESAFIO_ENCERRADO" as const,
+    link: "/cliente/desafios",
+    chaveAgrupamento: "desafio-encerrado:d1",
+  };
+
+  it("reaviva quem já tem a chave e cria só pra quem não tem, numa transação", async () => {
+    mockUserFindMany.mockResolvedValue([{ id: "c1" }, { id: "c2" }]);
+
+    await notificarClientesAtivasPorChave(base);
+
+    expect(mockUserFindMany).toHaveBeenCalledWith({
+      where: { status: "ATIVO", papeis: { some: { papel: "CLIENTE" } } },
+      select: { id: true },
+    });
+    expect(mockTransaction).toHaveBeenCalledTimes(1);
+    expect(mockUpdateMany).toHaveBeenCalledWith({
+      where: { destinatarioId: { in: ["c1", "c2"] }, chaveAgrupamento: "desafio-encerrado:d1" },
+      data: {
+        tipo: "DESAFIO_ENCERRADO",
+        link: "/cliente/desafios",
+        quantidade: 1,
+        lidaEm: null,
+        atualizadoEm: expect.any(Date),
+      },
+    });
+    expect(mockCreateMany).toHaveBeenCalledWith({
+      data: [
+        { destinatarioId: "c1", tipo: "DESAFIO_ENCERRADO", link: "/cliente/desafios", chaveAgrupamento: "desafio-encerrado:d1" },
+        { destinatarioId: "c2", tipo: "DESAFIO_ENCERRADO", link: "/cliente/desafios", chaveAgrupamento: "desafio-encerrado:d1" },
+      ],
+      skipDuplicates: true,
+    });
+  });
+
+  it("sem clientes ativas, não escreve nada", async () => {
+    mockUserFindMany.mockResolvedValue([]);
+
+    await notificarClientesAtivasPorChave(base);
+
+    expect(mockTransaction).not.toHaveBeenCalled();
+  });
+
+  it("link externo vira log e não grava nada", async () => {
+    await expect(
+      notificarClientesAtivasPorChave({ ...base, link: "https://fora.exemplo" }),
+    ).resolves.toBeUndefined();
+    expect(mockUserFindMany).not.toHaveBeenCalled();
+    expect(mockConsoleError).toHaveBeenCalled();
+  });
+
+  it("falha na escrita vira log, sem derrubar quem chamou", async () => {
+    mockUserFindMany.mockResolvedValue([{ id: "c1" }]);
+    mockTransaction.mockRejectedValue(new Error("banco fora"));
+
+    await expect(notificarClientesAtivasPorChave(base)).resolves.toBeUndefined();
     expect(mockConsoleError).toHaveBeenCalled();
   });
 });

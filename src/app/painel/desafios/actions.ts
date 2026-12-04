@@ -1,7 +1,10 @@
 "use server";
 
 import { agendarNotificacao } from "@/lib/notificacoes/agendar";
-import { notificarClientesAtivas } from "@/lib/notificacoes/notificar";
+import {
+  notificarClientesAtivas,
+  notificarClientesAtivasPorChave,
+} from "@/lib/notificacoes/notificar";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requererAcessoPainel } from "@/lib/auth/requerer-acesso-painel";
@@ -100,8 +103,13 @@ export async function encerrarDesafio(desafioId: string) {
     await verificarConquistaRankingGeral(desafioId);
 
     if (estadoAnterior?.ativo) {
+      // Um aviso por desafio: reencerrar (depois de reabrir) reaviva o mesmo.
       agendarNotificacao(() =>
-        notificarClientesAtivas({ tipo: "DESAFIO_ENCERRADO", link: "/cliente/desafios" }),
+        notificarClientesAtivasPorChave({
+          tipo: "DESAFIO_ENCERRADO",
+          link: "/cliente/desafios",
+          chaveAgrupamento: `desafio-encerrado:${desafioId}`,
+        }),
       );
     }
 
@@ -126,6 +134,11 @@ export async function reabrirDesafio(desafioId: string) {
         data: { ativo: true },
       }),
       prisma.resultadoDesafio.deleteMany({ where: { desafioId } }),
+      // O card "O desafio terminou!" volta a aparecer no próximo encerramento.
+      prisma.jornadaDesafio.updateMany({
+        where: { desafioId },
+        data: { avisoEncerramentoVisto: false },
+      }),
     ]);
 
     revalidatePath("/painel/desafios");

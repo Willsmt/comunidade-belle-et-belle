@@ -36,12 +36,16 @@ const {
   tarefasAgendadas,
   mockNotificar,
   mockNotificarClientesAtivas,
+  mockNotificarClientesAtivasPorChave,
   mockNotificarGestao,
+  mockJornadaUpdateMany,
 } = vi.hoisted(() => ({
   tarefasAgendadas: [] as Array<() => Promise<unknown>>,
   mockNotificar: vi.fn(),
   mockNotificarClientesAtivas: vi.fn(),
+  mockNotificarClientesAtivasPorChave: vi.fn(),
   mockNotificarGestao: vi.fn(),
+  mockJornadaUpdateMany: vi.fn(),
 }));
 
 vi.mock("@/lib/notificacoes/agendar", () => ({
@@ -53,6 +57,7 @@ vi.mock("@/lib/notificacoes/notificar", () => ({
   notificar: mockNotificar,
   notificarAgrupado: vi.fn(),
   notificarClientesAtivas: mockNotificarClientesAtivas,
+  notificarClientesAtivasPorChave: mockNotificarClientesAtivasPorChave,
   notificarGestao: mockNotificarGestao,
 }));
 
@@ -65,6 +70,8 @@ beforeEach(() => {
   tarefasAgendadas.length = 0;
   mockNotificar.mockReset().mockResolvedValue(undefined);
   mockNotificarClientesAtivas.mockReset().mockResolvedValue(undefined);
+  mockNotificarClientesAtivasPorChave.mockReset().mockResolvedValue(undefined);
+  mockJornadaUpdateMany.mockReset().mockResolvedValue({ count: 0 });
   mockNotificarGestao.mockReset().mockResolvedValue(undefined);
 });
 
@@ -77,6 +84,7 @@ vi.mock("@/lib/prisma", () => ({
       update: mockUpdate,
     },
     resultadoDesafio: { deleteMany: mockDeleteMany, createMany: mockCreateMany },
+    jornadaDesafio: { updateMany: mockJornadaUpdateMany },
     $transaction: mockTransaction,
   },
 }));
@@ -438,14 +446,18 @@ describe("reabrirDesafio — resultado congelado", () => {
     mockUpdate.mockReset().mockResolvedValue({});
   });
 
-  it("apaga o resultado na mesma transação que reativa o desafio", async () => {
+  it("apaga o resultado e zera o aviso de encerramento na mesma transação que reativa o desafio", async () => {
     mockFindFirst.mockResolvedValue(null);
 
     await reabrirDesafio("d1");
 
     expect(mockTransaction).toHaveBeenCalledTimes(1);
-    expect(mockTransaction.mock.calls[0][0]).toHaveLength(2);
+    expect(mockTransaction.mock.calls[0][0]).toHaveLength(3);
     expect(mockDeleteMany).toHaveBeenCalledWith({ where: { desafioId: "d1" } });
+    expect(mockJornadaUpdateMany).toHaveBeenCalledWith({
+      where: { desafioId: "d1" },
+      data: { avisoEncerramentoVisto: false },
+    });
   });
 
   it("não mexe no resultado quando a reabertura é bloqueada", async () => {
@@ -455,6 +467,7 @@ describe("reabrirDesafio — resultado congelado", () => {
 
     expect(mockTransaction).not.toHaveBeenCalled();
     expect(mockDeleteMany).not.toHaveBeenCalled();
+    expect(mockJornadaUpdateMany).not.toHaveBeenCalled();
   });
 });
 
@@ -467,11 +480,12 @@ describe("encerrarDesafio — notificação", () => {
   it("avisa as clientes ativas, depois da resposta, quando o desafio sai de ativo para encerrado", async () => {
     await encerrarDesafio("d1");
 
-    expect(mockNotificarClientesAtivas).not.toHaveBeenCalled();
+    expect(mockNotificarClientesAtivasPorChave).not.toHaveBeenCalled();
     await executarTarefasAgendadas();
-    expect(mockNotificarClientesAtivas).toHaveBeenCalledWith({
+    expect(mockNotificarClientesAtivasPorChave).toHaveBeenCalledWith({
       tipo: "DESAFIO_ENCERRADO",
       link: "/cliente/desafios",
+      chaveAgrupamento: "desafio-encerrado:d1",
     });
   });
 
@@ -481,7 +495,7 @@ describe("encerrarDesafio — notificação", () => {
     await encerrarDesafio("d1");
     await executarTarefasAgendadas();
 
-    expect(mockNotificarClientesAtivas).not.toHaveBeenCalled();
+    expect(mockNotificarClientesAtivasPorChave).not.toHaveBeenCalled();
   });
 
   it("não avisa quando o encerramento falha", async () => {
@@ -490,6 +504,6 @@ describe("encerrarDesafio — notificação", () => {
     await encerrarDesafio("d1").catch(() => {});
     await executarTarefasAgendadas();
 
-    expect(mockNotificarClientesAtivas).not.toHaveBeenCalled();
+    expect(mockNotificarClientesAtivasPorChave).not.toHaveBeenCalled();
   });
 });
