@@ -9,7 +9,9 @@ const {
   mockGerarUrlAssinada,
   mockGerarUrlAssinadaPerfil,
   mockGerarUrlAssinadaCacheavel,
+  mockAuth,
 } = vi.hoisted(() => ({
+  mockAuth: vi.fn(),
   mockFindManyPost: vi.fn(),
   mockFindUniquePost: vi.fn(),
   mockFindFirstPost: vi.fn(),
@@ -35,6 +37,12 @@ vi.mock("@/lib/storage/objetos", () => ({
   gerarUrlAssinada: mockGerarUrlAssinada,
   gerarUrlAssinadaCacheavel: mockGerarUrlAssinadaCacheavel,
 }));
+vi.mock("@/auth", () => ({ auth: mockAuth }));
+vi.mock("next/navigation", () => ({
+  redirect: (destino: string) => {
+    throw new Error(`NEXT_REDIRECT:${destino}`);
+  },
+}));
 vi.mock("@/lib/storage/perfil", () => ({
   gerarUrlAssinadaCacheavel: mockGerarUrlAssinadaPerfil,
 }));
@@ -43,6 +51,7 @@ import {
   listarPosts,
   obterPost,
   obterPostDestaque,
+  obterPostParaExibicao,
   listarFotosEvolucaoDoUsuario,
   obterTeaserDesafioAtivo,
 } from "./queries";
@@ -65,6 +74,7 @@ function buildPost(id: string) {
 }
 
 beforeEach(() => {
+  mockAuth.mockReset();
   mockFindManyPost.mockReset();
   mockFindUniquePost.mockReset();
   mockFindFirstPost.mockReset();
@@ -308,6 +318,30 @@ describe("obterPostDestaque", () => {
     expect(resultado?.urlImagem).toBe("https://url-assinada.exemplo/destaque");
     expect(resultado?.curtidoPeloUsuario).toBe(true);
     expect(resultado?.totalCurtidas).toBe(5);
+  });
+});
+
+describe("obterPostParaExibicao", () => {
+  it("filtra as curtidas pela usuária da sessão, não por um id de quem chama", async () => {
+    mockAuth.mockResolvedValue({ user: { id: "usuario-1", status: "ATIVO", papeis: ["CLIENTE"] } });
+    mockFindUniquePost.mockResolvedValue({ ...buildPost("post-1"), likes: [{ id: "like-1" }] });
+
+    const resultado = await obterPostParaExibicao("post-1");
+
+    const chamada = mockFindUniquePost.mock.calls[0][0];
+    expect(chamada.where).toEqual({ id: "post-1" });
+    expect(chamada.include.likes.where).toEqual({ usuarioId: "usuario-1" });
+    expect(resultado?.curtidoPeloUsuario).toBe(true);
+  });
+
+  it.each([
+    ["sem sessão", null],
+    ["conta SUSPENSO", { user: { id: "usuario-1", status: "SUSPENSO", papeis: ["CLIENTE"] } }],
+  ])("%s: redireciona antes de consultar o banco", async (_quem, sessao) => {
+    mockAuth.mockResolvedValue(sessao);
+
+    await expect(obterPostParaExibicao("post-1")).rejects.toThrow("NEXT_REDIRECT:/");
+    expect(mockFindUniquePost).not.toHaveBeenCalled();
   });
 });
 

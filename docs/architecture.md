@@ -105,6 +105,7 @@ export async function minhaAction() {
 | `requererPapel(papeis[])` | Conta `ATIVO` + pelo menos um dos papéis informados (`temAlgumPapel`) | Lança `AppError("Acesso negado")` | Server Actions e queries das áreas `cliente/*` e `parceria/*` |
 | `requererAcessoPainel()` | Atalho para `requererPapel(["GESTORA", "ADMIN"])` | Lança `AppError("Acesso negado")` | Server Actions de `painel/*` (escrita) |
 | `requererAcessoPainelOuRedirecionar()` | Mesma regra de `requererAcessoPainel` (conta `ATIVO` + `GESTORA`/`ADMIN`) | `redirect("/")`, igual ao `painel/layout.tsx` | **Leitura** no painel: início de toda função de `src/app/painel/**/queries.ts` e de todo `page.tsx` do painel que lê dados |
+| `requererSessaoOuRedirecionar()` | Mesma regra de `requererSessao` (conta `ATIVO`, qualquer papel) | `redirect("/")`; o middleware leva ao destino certo (login, termo, espera, conta suspensa) | **Leitura** aberta a qualquer membra ativa: `src/app/notificacoes/page.tsx` + `listarNotificacoes`, `src/app/feed/[postId]/page.tsx` + `obterPostParaExibicao` (as queries tiram o id da usuária da própria sessão) |
 
 Todas devolvem a `session` quando liberam (útil para pegar `session.user.id`), e nunca retornam um booleano silencioso. As variantes que lançam `AppError` são as certas dentro de `executarAction`, porque a mensagem chega ao formulário; a variante que redireciona é a certa durante a renderização de um Server Component, onde lançar erro mostraria a tela de erro em vez de levar a pessoa de volta para `/`.
 

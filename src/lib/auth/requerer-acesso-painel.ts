@@ -46,3 +46,14 @@ export async function requererSessao() {
   }
   return session;
 }
+
+// Variante para leitura de requererSessao (queries e pages fora do painel):
+// mesma regra, mas redireciona para "/", onde o middleware decide o destino
+// (login, termo, aguardando aprovação, conta suspensa).
+export async function requererSessaoOuRedirecionar() {
+  const session = await auth();
+  if (!contaAtiva(session)) {
+    redirect("/");
+  }
+  return session;
+}

@@ -5,6 +5,7 @@ import {
   gerarUrlAssinadaCacheavel,
 } from "@/lib/storage/objetos";
 import { gerarUrlAssinadaCacheavel as gerarUrlAssinadaPerfil } from "@/lib/storage/perfil";
+import { requererSessaoOuRedirecionar } from "@/lib/auth/requerer-acesso-painel";
 
 const TAMANHO_PAGINA = 10;
 
@@ -101,10 +102,12 @@ export async function obterPostDestaque(usuarioId: string) {
   return post ? mapearPostParaExibicao(post) : null;
 }
 
-export async function obterPostParaExibicao(postId: string, usuarioId: string) {
+export async function obterPostParaExibicao(postId: string) {
+  const session = await requererSessaoOuRedirecionar();
+
   const post = await prisma.post.findUnique({
     where: { id: postId },
-    include: construirIncludeExibicaoPost(usuarioId),
+    include: construirIncludeExibicaoPost(session.user.id),
   });
 
   return post ? mapearPostParaExibicao(post) : null;

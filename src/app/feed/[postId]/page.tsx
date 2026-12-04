@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { auth } from "@/auth";
+import { requererSessaoOuRedirecionar } from "@/lib/auth/requerer-acesso-painel";
 import { temAlgumPapel } from "@/lib/auth/pode-acessar-painel";
 import { obterPostParaExibicao } from "../queries";
 import { CartaoPost } from "../cartao-post";
@@ -12,13 +12,9 @@ export default async function PostPage({
   params: Promise<{ postId: string }>;
 }) {
   const { postId } = await params;
-  const session = await auth();
+  const session = await requererSessaoOuRedirecionar();
 
-  if (!session?.user) {
-    return null;
-  }
-
-  const post = await obterPostParaExibicao(postId, session.user.id);
+  const post = await obterPostParaExibicao(postId);
   if (!post) {
     notFound();
   }

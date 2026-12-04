@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import {
   Bell,
   Camera,
@@ -12,7 +11,7 @@ import {
   UserPlus,
   type LucideIcon,
 } from "lucide-react";
-import { auth } from "@/auth";
+import { requererSessaoOuRedirecionar } from "@/lib/auth/requerer-acesso-painel";
 import type { TipoNotificacao } from "@/generated/prisma/client";
 import { textoDaNotificacao } from "@/lib/notificacoes/texto";
 import { tempoRelativo } from "@/lib/notificacoes/tempo-relativo";
@@ -35,12 +34,9 @@ const ICONES: Record<TipoNotificacao, LucideIcon> = {
 };
 
 export default async function NotificacoesPage() {
-  const session = await auth();
-  if (!session?.user?.id) {
-    redirect("/login");
-  }
+  await requererSessaoOuRedirecionar();
 
-  const notificacoes = await listarNotificacoes(session.user.id);
+  const notificacoes = await listarNotificacoes();
   const temNaoLidas = notificacoes.some((notificacao) => notificacao.lidaEm === null);
   const agora = new Date();
 

@@ -104,7 +104,8 @@ Hook client-side usado por quase todo formulário/botão que chama uma Server Ac
 - `requererPapel(["CLIENTE"])` / `requererPapel(["GESTORA", "ADMIN"])` — exige que a sessão tenha pelo menos um dos papéis informados.
 - `requererAcessoPainel()` — atalho para `requererPapel(["GESTORA", "ADMIN"])`, usado em quase toda action de `painel/*`.
 - `requererAcessoPainelOuRedirecionar()` — mesma regra, mas redireciona para `/` em vez de lançar; é a variante para **leitura** (queries e `page.tsx` do painel).
-- Essas funções (em `src/lib/auth/requerer-acesso-painel.ts`) são para uso **dentro de Server Actions, queries e pages** (as três primeiras lançam erro; a `OuRedirecionar` redireciona). As funções booleanas equivalentes para uso em **Server Components/layouts** (que redirecionam em vez de lançar) ficam em `src/lib/auth/pode-acessar-painel.ts`: `podeAcessarPainel`, `podeAcessarAreaCliente`, `podeAcessarAreaParceria`, `podeAcessarDesafiosCliente`.
+- `requererSessaoOuRedirecionar()` — mesma regra de `requererSessao`, redirecionando para `/`; variante de **leitura** fora do painel (`/notificacoes` e `/feed/[postId]`, page e query).
+- Essas funções (em `src/lib/auth/requerer-acesso-painel.ts`) são para uso **dentro de Server Actions, queries e pages** (as três primeiras lançam erro; as `OuRedirecionar` redirecionam). As funções booleanas equivalentes para uso em **Server Components/layouts** (que redirecionam em vez de lançar) ficam em `src/lib/auth/pode-acessar-painel.ts`: `podeAcessarPainel`, `podeAcessarAreaCliente`, `podeAcessarAreaParceria`, `podeAcessarDesafiosCliente`.
 
 ### Autorização perto dos dados
 

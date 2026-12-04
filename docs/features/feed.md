@@ -15,7 +15,7 @@ Uma novidade recente é o **post fixado**: a administração pode escolher um po
 | `src/app/feed/page.tsx` | Lista de posts paginada por cursor + post fixado + teaser do desafio ativo |
 | `src/app/feed/actions.ts` | `criarPost`, `alternarDestaque`, `editarPost`, `apagarPost`, `alternarCurtida`, `comentar`, `apagarComentario` |
 | `src/app/feed/[postId]/page.tsx` | Página de um post (`/feed/[postId]`): link "Voltar ao feed" + o mesmo `CartaoPost` do feed (curtir, comentar, apagar, editar) — ver [Página do post](#página-do-post) |
-| `src/app/feed/queries.ts` | `listarPosts`, `obterPostDestaque`, `obterPostParaExibicao(postId, usuarioId)` (um post no mesmo formato do feed, usado pela página do post), `obterPost`, `listarFotosEvolucaoDoUsuario` (só fotos **públicas** do usuário), `obterTeaserDesafioAtivo`. Assina a imagem do post com `gerarUrlAssinada` (5 min) quando há `fotoEvolucaoId` e com `gerarUrlAssinadaCacheavel` (estável por hora) quando é upload próprio; avatar da autora (e de quem comentou) sempre cacheável, com fallback para `User.image` (`obterFotoUrlAutor`) |
+| `src/app/feed/queries.ts` | `listarPosts`, `obterPostDestaque`, `obterPostParaExibicao(postId)` (um post no mesmo formato do feed, usado pela página do post; chama `requererSessaoOuRedirecionar()` e usa a usuária da sessão para "curtido por mim"), `obterPost`, `listarFotosEvolucaoDoUsuario` (só fotos **públicas** do usuário), `obterTeaserDesafioAtivo`. Assina a imagem do post com `gerarUrlAssinada` (5 min) quando há `fotoEvolucaoId` e com `gerarUrlAssinadaCacheavel` (estável por hora) quando é upload próprio; avatar da autora (e de quem comentou) sempre cacheável, com fallback para `User.image` (`obterFotoUrlAutor`) |
 | `src/app/feed/cartao-post.tsx` | Exibição de um post: cabeçalho com foto de perfil da autora (`AvatarPessoa`), nome com link para o perfil e data; âncora `id="post-<id>"` (com `scroll-mt-20`); imagem com zoom (via `ImagemSensivel` quando o post tem `fotoEvolucaoId`, `next/image` comum caso contrário), curtir, comentários, ações de dono/moderação |
 | `src/app/feed/botao-alternar-destaque.tsx` | Botão de fixar/desafixar (só moderação) |
 | `src/app/feed/botao-apagar-post.tsx` / `botao-apagar-comentario.tsx` | Excluir com confirmação em `DialogoConfirmacao` (AlertDialog; a action só roda em "Confirmar") |
@@ -180,8 +180,8 @@ Na listagem, `listarPosts` filtra explicitamente `destaque: false` para não dup
 
 | Aspecto | Comportamento (`src/app/feed/[postId]/page.tsx`) |
 | --- | --- |
-| Sessão | `auth()`; sem `session.user` a página não renderiza nada (o `middleware.ts` já cuida de quem não está logado/ativo) |
-| Dados | `obterPostParaExibicao(postId, session.user.id)` — mesmo `include` e mesmo mapeamento de `listarPosts` (`construirIncludeExibicaoPost` + `mapearPostParaExibicao`): URLs assinadas, avatar, curtida da pessoa logada, total de curtidas, comentários |
+| Sessão | `requererSessaoOuRedirecionar()` na page e na query (sem conta `ATIVO` → `redirect("/")`) |
+| Dados | `obterPostParaExibicao(postId)` — mesmo `include` e mesmo mapeamento de `listarPosts` (`construirIncludeExibicaoPost` + `mapearPostParaExibicao`): URLs assinadas, avatar, curtida da pessoa logada, total de curtidas, comentários |
 | Post inexistente (ou apagado depois da notificação) | `notFound()` |
 | Moderação | `podeModerar` = `GESTORA`/`ADMIN`, igual ao feed |
 | Quem linka | `COMENTARIO_NO_POST` e `CURTIDA_NO_POST` (`/feed/<postId>`) e cada item da grade de `/perfil/[clienteId]` |

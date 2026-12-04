@@ -20,7 +20,7 @@ Não há e-mail, push nem tempo real: a notificação existe só dentro do app, 
 | `src/lib/notificacoes/texto.ts` | `textoDaNotificacao({ tipo, quantidade, ator })` — monta a frase exibida a partir do tipo e do nome atual de quem causou (nada de texto de usuário guardado na notificação) |
 | `src/lib/notificacoes/tempo-relativo.ts` | `tempoRelativo(data, agora?)` — "agora", "há 5 min", "há 3 h", "há 2 dias" e, a partir de 7 dias, a data em pt-BR (fuso `America/Sao_Paulo`) |
 | `src/app/notificacoes/page.tsx` | Página `/notificacoes`: lista com ícone por tipo, destaque das não lidas, tempo relativo e botão "Marcar todas como lidas" |
-| `src/app/notificacoes/queries.ts` | `listarNotificacoes(destinatarioId)` — as 30 mais recentes (`LIMITE_NOTIFICACOES`) |
+| `src/app/notificacoes/queries.ts` | `listarNotificacoes()` — as 30 mais recentes (`LIMITE_NOTIFICACOES`) da usuária da sessão (chama `requererSessaoOuRedirecionar()` e usa o id dela) |
 | `src/app/notificacoes/actions.ts` | `contarNotificacoesNaoLidas`, `abrirNotificacao`, `marcarTodasComoLidas` |
 | `src/app/notificacoes/botao-marcar-todas.tsx` | Botão client que chama `marcarTodasComoLidas` e dispara o evento que atualiza o sino |
 | `src/components/sino-notificacoes.tsx` | `SinoNotificacoes` — ícone do sino com contador, no `HeaderPrincipal` (`src/components/header-principal.tsx`); exporta `EVENTO_ATUALIZAR_NOTIFICACOES` |
@@ -61,7 +61,7 @@ O nome do ator vem de `nomeParaExibicao(ator.name)` (`src/lib/nome-exibicao.ts`)
 | --- | --- | --- |
 | `notificar({ destinatarioId, tipo, link, atorId? })` | Uma pessoa | Não cria nada se `atorId === destinatarioId` (ninguém é avisado da própria ação). Um `create` |
 | `notificarVarios(ids, { tipo, link, atorId? })` | Lista de pessoas | Remove ids repetidos e o próprio ator; lista vazia não grava nada. Um `createMany` |
-| `notificarAgrupado({ ..., chaveAgrupamento })` | Uma pessoa, agrupando | Se não existe notificação com aquela chave: cria. Se existe e está **não lida**: `quantidade + 1` e troca o `atorId` pelo mais recente. Se existe e já foi **lida**: volta a `quantidade = 1`, `lidaEm = null` (não lida de novo) |
+| `notificarAgrupado({ ..., chaveAgrupamento })` | Uma pessoa, agrupando | Se não existe notificação com aquela chave: cria. Se existe e está **não lida**: `quantidade + 1` e troca o `atorId` pelo mais recente. Se existe e já foi **lida**: volta a `quantidade = 1`, `lidaEm = null` (não lida de novo). Não lê antes de escrever: numa `$transaction`, um `updateMany` zera a contagem da já lida e a marca como não lida, e um `upsert` com `quantidade: { increment: 1 }` cria ou soma (no Postgres, `INSERT … ON CONFLICT`), então curtidas simultâneas somam todas |
 | `notificarClientesAtivas(base)` | Todas as contas `ATIVO` com papel `CLIENTE` | Busca os ids e delega para `notificarVarios` (o ator, se houver, fica de fora) |
 | `notificarClientesAtivasPorChave({ tipo, link, chaveAgrupamento })` | Todas as clientes `ATIVO`, no máximo uma por chave | Numa `$transaction`: `updateMany` reaviva quem já tem a chave (`quantidade: 1`, `lidaEm: null`, `atualizadoEm: new Date()`, que faz subir para o topo da lista) e `createMany({ skipDuplicates: true })` cria para quem ainda não tinha |
 | `notificarGestao(base)` | Contas `ATIVO` com `GESTORA` ou `ADMIN` | Busca os ids e delega para `notificarVarios` |
@@ -106,7 +106,7 @@ sequenceDiagram
 
 | Rota/Action | O que faz | Gate | Models |
 | --- | --- | --- | --- |
-| `GET /notificacoes` (`page.tsx`) | Lista as 30 notificações mais recentes da pessoa logada (`orderBy: [{ atualizadoEm: "desc" }, { id: "desc" }]`), com ícone por tipo, frase, tempo relativo (de `atualizadoEm`) e marca de "não lida". Botão "Marcar todas como lidas" só aparece se houver alguma não lida. Sem notificações: "Nenhuma notificação por enquanto." | `auth()` (sem sessão → `redirect("/login")`); a lista é filtrada por `destinatarioId: session.user.id`. Como toda rota, passa antes pelo `middleware.ts` | `Notificacao`, `User` (nome do ator) |
+| `GET /notificacoes` (`page.tsx`) | Lista as 30 notificações mais recentes da pessoa logada (`orderBy: [{ atualizadoEm: "desc" }, { id: "desc" }]`), com ícone por tipo, frase, tempo relativo (de `atualizadoEm`) e marca de "não lida". Botão "Marcar todas como lidas" só aparece se houver alguma não lida. Sem notificações: "Nenhuma notificação por enquanto." | `requererSessaoOuRedirecionar()` na page e em `listarNotificacoes` (sem conta `ATIVO` → `redirect("/")`); a lista é filtrada por `destinatarioId: session.user.id`. Como toda rota, passa antes pelo `middleware.ts` | `Notificacao`, `User` (nome do ator) |
 | `contarNotificacoesNaoLidas()` | `count` de `lidaEm: null` da pessoa logada. Usada pelo sino; nunca lança: sem sessão ativa devolve `0` | `requererSessao()` dentro de `try` | `Notificacao` |
 | `abrirNotificacao(notificacaoId)` | Busca a notificação **da própria pessoa** (`findFirst({ id, destinatarioId })`); se não existir, volta para `/notificacoes`. Marca `lidaEm` se ainda não lida e redireciona para o `link`, conferindo de novo que é rota interna (senão vai para `/notificacoes`) | `requererSessao()` | `Notificacao` |
 | `marcarTodasComoLidas()` | `updateMany` de todas as não lidas da pessoa com `lidaEm: new Date()`; `revalidatePath("/notificacoes")` | `executarAction` + `requererSessao()` | `Notificacao` |

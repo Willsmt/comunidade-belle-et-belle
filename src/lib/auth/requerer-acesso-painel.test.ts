@@ -14,6 +14,7 @@ import {
   requererAcessoPainelOuRedirecionar,
   requererPapel,
   requererSessao,
+  requererSessaoOuRedirecionar,
 } from "./requerer-acesso-painel";
 
 const sessao = (status: string, papeis: string[] = ["GESTORA"]) => ({
@@ -41,6 +42,30 @@ describe.each(["PENDENTE", "SUSPENSO"])("conta %s", (status) => {
   it("requererAcessoPainelOuRedirecionar redireciona mesmo com papel de painel", async () => {
     mockAuth.mockResolvedValue(sessao(status, ["ADMIN"]));
     await expect(requererAcessoPainelOuRedirecionar()).rejects.toThrow("NEXT_REDIRECT:/");
+  });
+
+  it("requererSessaoOuRedirecionar redireciona", async () => {
+    mockAuth.mockResolvedValue(sessao(status, ["CLIENTE"]));
+    await expect(requererSessaoOuRedirecionar()).rejects.toThrow("NEXT_REDIRECT:/");
+  });
+});
+
+describe("requererSessaoOuRedirecionar", () => {
+  beforeEach(() => {
+    mockAuth.mockReset();
+    mockRedirect.mockClear();
+  });
+
+  it("redireciona para / sem sessão", async () => {
+    mockAuth.mockResolvedValue(null);
+    await expect(requererSessaoOuRedirecionar()).rejects.toThrow("NEXT_REDIRECT:/");
+  });
+
+  it.each(["CLIENTE", "PARCERIA", "GESTORA"])("deixa %s ativa passar e devolve a sessão", async (papel) => {
+    const s = sessao("ATIVO", [papel]);
+    mockAuth.mockResolvedValue(s);
+    await expect(requererSessaoOuRedirecionar()).resolves.toBe(s);
+    expect(mockRedirect).not.toHaveBeenCalled();
   });
 });
 
