@@ -4,6 +4,7 @@ import { obterDataDeHoje } from "@/lib/hoje";
 import { gerarUrlAssinada } from "@/lib/storage/jornada-desafio";
 import { gerarUrlAssinadaCacheavel as gerarUrlAssinadaPerfil } from "@/lib/storage/perfil";
 import { nomeParaExibicao } from "@/lib/nome-exibicao";
+import { calcularPontuacao } from "@/lib/desafios/pontuacao";
 
 function calcularSemanaAtual(dataInicio: Date, hoje: Date) {
   const diffDias = Math.floor(
@@ -17,89 +18,51 @@ function calcularSemanaAtual(dataInicio: Date, hoje: Date) {
   return { inicioSemana, fimSemana };
 }
 
-async function calcularRanking(desafioId: string, dataInicio?: Date, dataFim?: Date) {
-  const ehCalculoSemanal = Boolean(dataInicio && dataFim);
+const selecaoPessoaComFoto = {
+  id: true,
+  name: true,
+  image: true,
+  perfil: { select: { fotoChave: true } },
+} as const;
 
-  const selecaoCliente = {
-    id: true,
-    name: true,
-    image: true,
-    perfil: { select: { fotoChave: true } },
-  } as const;
+type PessoaComFoto = {
+  image: string | null;
+  perfil: { fotoChave: string | null } | null;
+};
 
-  const [marcacoes, participacoesSurpresa] = await Promise.all([
-    prisma.marcacaoItem.findMany({
-      where: {
-        validado: true,
-        item: { categoria: { desafioId } },
-        ...(dataInicio && dataFim ? { data: { gte: dataInicio, lte: dataFim } } : {}),
-      },
-      orderBy: { id: "asc" },
-      include: {
-        item: { select: { pontos: true } },
-        cliente: { select: selecaoCliente },
-      },
+// Foto de perfil própria (URL assinada cacheável) com fallback pro image do Google.
+async function fotoUrlDePessoa(pessoa: PessoaComFoto) {
+  return pessoa.perfil?.fotoChave
+    ? await gerarUrlAssinadaPerfil(pessoa.perfil.fotoChave)
+    : (pessoa.image ?? null);
+}
+
+// Pontos e ordem vêm da fonte oficial (calcularPontuacao); aqui só se
+// acrescentam nome e foto de quem aparece no ranking.
+async function calcularRanking(desafioId: string, periodo?: { inicio: Date; fim: Date }) {
+  const pontuacao = await calcularPontuacao(desafioId, periodo);
+
+  if (pontuacao.length === 0) {
+    return [];
+  }
+
+  const pessoas = await prisma.user.findMany({
+    where: { id: { in: pontuacao.map((linha) => linha.clienteId) } },
+    select: selecaoPessoaComFoto,
+  });
+  const pessoaPorId = new Map(pessoas.map((pessoa) => [pessoa.id, pessoa]));
+
+  return Promise.all(
+    pontuacao.map(async ({ clienteId, pontos }) => {
+      const pessoa = pessoaPorId.get(clienteId);
+      return {
+        clienteId,
+        nome: nomeParaExibicao(pessoa?.name ?? null),
+        pontos,
+        fotoUrl: pessoa ? await fotoUrlDePessoa(pessoa) : null,
+      };
     }),
-    // Desafios surpresa não têm data/semana própria no schema — contam só
-    // pro ranking geral até essa associação ficar definida.
-    ehCalculoSemanal
-      ? Promise.resolve([])
-      : prisma.participacaoSurpresa.findMany({
-          where: { validado: true, desafioSurpresa: { desafioId } },
-          include: {
-            desafioSurpresa: { select: { pontos: true } },
-            cliente: { select: selecaoCliente },
-          },
-        }),
-  ]);
-
-  const pontosPorCliente = new Map<
-    string,
-    { nome: string; pontos: number; image: string | null; fotoChave: string | null }
-  >();
-
-  function garantirCliente(
-    clienteId: string,
-    cliente: {
-      name: string | null;
-      image: string | null;
-      perfil: { fotoChave: string | null } | null;
-    },
-  ) {
-    return (
-      pontosPorCliente.get(clienteId) ?? {
-        nome: nomeParaExibicao(cliente.name),
-        pontos: 0,
-        image: cliente.image,
-        fotoChave: cliente.perfil?.fotoChave ?? null,
-      }
-    );
-  }
-
-  for (const marcacao of marcacoes) {
-    const atual = garantirCliente(marcacao.clienteId, marcacao.cliente);
-    atual.pontos += marcacao.item.pontos;
-    pontosPorCliente.set(marcacao.clienteId, atual);
-  }
-
-  for (const participacao of participacoesSurpresa) {
-    const atual = garantirCliente(participacao.clienteId, participacao.cliente);
-    atual.pontos += participacao.desafioSurpresa.pontos;
-    pontosPorCliente.set(participacao.clienteId, atual);
-  }
-
-  const linhas = await Promise.all(
-    [...pontosPorCliente.entries()].map(async ([clienteId, dados]) => ({
-      clienteId,
-      nome: dados.nome,
-      pontos: dados.pontos,
-      fotoUrl: dados.fotoChave
-        ? await gerarUrlAssinadaPerfil(dados.fotoChave)
-        : (dados.image ?? null),
-    })),
   );
-
-  return linhas.sort((a, b) => b.pontos - a.pontos);
 }
 
 export async function obterDesafioAtivoParaCliente() {
@@ -145,7 +108,7 @@ export async function obterDesafioAtivoParaCliente() {
       },
       select: { itemId: true, validado: true },
     }),
-    calcularRanking(desafio.id, inicioSemana, fimSemana),
+    calcularRanking(desafio.id, { inicio: inicioSemana, fim: fimSemana }),
     calcularRanking(desafio.id),
     prisma.jornadaDesafio.findUnique({
       where: {
@@ -233,13 +196,6 @@ export function contarDesafiosAnteriores(excluirDesafioId?: string) {
   return prisma.desafio.count({ where: filtroDesafiosAnteriores(excluirDesafioId) });
 }
 
-const selecaoPessoaComFoto = {
-  id: true,
-  name: true,
-  image: true,
-  perfil: { select: { fotoChave: true } },
-} as const;
-
 // Histórico a partir do resultado congelado no encerramento (ResultadoDesafio),
 // nunca recalculado. Desafio sem ninguém pontuando não entra.
 export async function listarDesafiosAnteriores(
@@ -300,9 +256,7 @@ export async function listarDesafiosAnteriores(
           posicao: linha.posicao,
           pontos: linha.pontos,
           voce: linha.cliente.id === clienteId,
-          fotoUrl: linha.cliente.perfil?.fotoChave
-            ? await gerarUrlAssinadaPerfil(linha.cliente.perfil.fotoChave)
-            : (linha.cliente.image ?? null),
+          fotoUrl: await fotoUrlDePessoa(linha.cliente),
         })),
       ),
     })),

@@ -3,8 +3,8 @@ import { prisma } from "@/lib/prisma";
 export type PontuacaoCliente = { clienteId: string; pontos: number };
 export type PontuacaoComPosicao = PontuacaoCliente & { posicao: number };
 
-// Fonte oficial da pontuação de um desafio (emblemas de ranking e resultado
-// congelado). Mesma regra do ranking exibido em cliente/desafios/queries.ts:
+// Fonte oficial da pontuação de um desafio (emblemas de ranking, resultado
+// congelado e o ranking exibido em cliente/desafios/queries.ts):
 // marcações validadas sempre; desafio surpresa validado só no geral (sem
 // período), porque ele não tem semana própria no schema.
 export async function calcularPontuacao(

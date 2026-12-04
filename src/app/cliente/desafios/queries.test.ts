@@ -4,7 +4,8 @@ const {
   mockAuth,
   mockFindFirst,
   mockFindMany,
-  mockParticipacaoFindMany,
+  mockUserFindMany,
+  mockCalcularPontuacao,
   mockJornadaFindUnique,
   mockGerarUrlAssinada,
   mockGerarUrlAssinadaPerfil,
@@ -12,7 +13,8 @@ const {
   mockAuth: vi.fn(),
   mockFindFirst: vi.fn(),
   mockFindMany: vi.fn(),
-  mockParticipacaoFindMany: vi.fn(),
+  mockUserFindMany: vi.fn(),
+  mockCalcularPontuacao: vi.fn(),
   mockJornadaFindUnique: vi.fn(),
   mockGerarUrlAssinada: vi.fn(),
   mockGerarUrlAssinadaPerfil: vi.fn(),
@@ -25,9 +27,12 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     desafio: { findFirst: mockFindFirst },
     marcacaoItem: { findMany: mockFindMany },
-    participacaoSurpresa: { findMany: mockParticipacaoFindMany },
+    user: { findMany: mockUserFindMany },
     jornadaDesafio: { findUnique: mockJornadaFindUnique },
   },
+}));
+vi.mock("@/lib/desafios/pontuacao", () => ({
+  calcularPontuacao: mockCalcularPontuacao,
 }));
 vi.mock("@/lib/storage/jornada-desafio", () => ({
   gerarUrlAssinada: mockGerarUrlAssinada,
@@ -43,8 +48,10 @@ describe("obterDesafioAtivoParaCliente", () => {
     mockAuth.mockReset();
     mockFindFirst.mockReset();
     mockFindMany.mockReset();
-    mockParticipacaoFindMany.mockReset();
-    mockParticipacaoFindMany.mockResolvedValue([]);
+    mockUserFindMany.mockReset();
+    mockUserFindMany.mockResolvedValue([]);
+    mockCalcularPontuacao.mockReset();
+    mockCalcularPontuacao.mockResolvedValue([]);
     mockJornadaFindUnique.mockReset();
     mockGerarUrlAssinada.mockReset();
     mockGerarUrlAssinadaPerfil.mockReset();
@@ -115,68 +122,65 @@ describe("obterDesafioAtivoParaCliente", () => {
     expect(resultado?.fotoDepoisUrl).toBe("https://url-depois.exemplo");
   });
 
-  it("soma os pontos por cliente e ordena o ranking do maior pro menor", async () => {
+  function prepararDesafioAtivo() {
     mockAuth.mockResolvedValue({ user: { id: "cliente-1" } });
     mockFindFirst.mockResolvedValue({
       id: "d1",
       categorias: [],
       dataInicio: new Date("2026-08-01T00:00:00.000Z"),
     });
-    const marcacoesComPontos = [
-      {
-        clienteId: "cliente-1",
-        item: { pontos: 5 },
-        cliente: { id: "cliente-1", name: "Você", email: "voce@x.com" },
-      },
-      {
-        clienteId: "cliente-2",
-        item: { pontos: 10 },
-        cliente: { id: "cliente-2", name: "Marina", email: "marina@x.com" },
-      },
-      {
-        clienteId: "cliente-1",
-        item: { pontos: 3 },
-        cliente: { id: "cliente-1", name: "Você", email: "voce@x.com" },
-      },
-    ];
-    mockFindMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce(marcacoesComPontos)
-      .mockResolvedValueOnce(marcacoesComPontos);
+    mockFindMany.mockResolvedValue([]);
     mockJornadaFindUnique.mockResolvedValue(null);
+  }
+
+  it("calcula o ranking pela fonte oficial: semanal com período, geral sem", async () => {
+    prepararDesafioAtivo();
+
+    await obterDesafioAtivoParaCliente();
+
+    expect(mockCalcularPontuacao).toHaveBeenCalledTimes(2);
+    expect(mockCalcularPontuacao).toHaveBeenCalledWith("d1", {
+      inicio: expect.any(Date),
+      fim: expect.any(Date),
+    });
+    expect(mockCalcularPontuacao).toHaveBeenCalledWith("d1", undefined);
+    expect(mockUserFindMany).not.toHaveBeenCalled();
+  });
+
+  it("mantém a ordem e os pontos da fonte oficial e busca só as pessoas pontuadas", async () => {
+    prepararDesafioAtivo();
+    mockCalcularPontuacao.mockResolvedValue([
+      { clienteId: "cliente-2", pontos: 10 },
+      { clienteId: "cliente-1", pontos: 8 },
+    ]);
+    mockUserFindMany.mockResolvedValue([
+      { id: "cliente-1", name: "Você", image: null, perfil: null },
+      { id: "cliente-2", name: "Marina", image: null, perfil: null },
+    ]);
 
     const resultado = await obterDesafioAtivoParaCliente();
 
-    expect(resultado?.rankingSemanal).toEqual([
+    expect(mockUserFindMany).toHaveBeenCalledWith({
+      where: { id: { in: ["cliente-2", "cliente-1"] } },
+      select: { id: true, name: true, image: true, perfil: { select: { fotoChave: true } } },
+    });
+    expect(resultado?.rankingGeral).toEqual([
       { clienteId: "cliente-2", nome: "Marina", pontos: 10, fotoUrl: null },
       { clienteId: "cliente-1", nome: "Você", pontos: 8, fotoUrl: null },
     ]);
   });
 
   it("no ranking, usa a foto de perfil própria quando o cliente tem fotoChave", async () => {
-    mockAuth.mockResolvedValue({ user: { id: "cliente-1" } });
-    mockFindFirst.mockResolvedValue({
-      id: "d1",
-      categorias: [],
-      dataInicio: new Date("2026-08-01T00:00:00.000Z"),
-    });
-    mockFindMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        {
-          clienteId: "cliente-2",
-          item: { pontos: 10 },
-          cliente: {
-            id: "cliente-2",
-            name: "Marina",
-            email: "marina@x.com",
-            image: "https://google.exemplo/foto.jpg",
-            perfil: { fotoChave: "perfis-cliente/cliente-2/foto.webp" },
-          },
-        },
-      ])
-      .mockResolvedValueOnce([]);
-    mockJornadaFindUnique.mockResolvedValue(null);
+    prepararDesafioAtivo();
+    mockCalcularPontuacao.mockResolvedValue([{ clienteId: "cliente-2", pontos: 10 }]);
+    mockUserFindMany.mockResolvedValue([
+      {
+        id: "cliente-2",
+        name: "Marina",
+        image: "https://google.exemplo/foto.jpg",
+        perfil: { fotoChave: "perfis-cliente/cliente-2/foto.webp" },
+      },
+    ]);
     mockGerarUrlAssinadaPerfil.mockResolvedValue("https://url-assinada-propria.exemplo");
 
     const resultado = await obterDesafioAtivoParaCliente();
@@ -189,93 +193,35 @@ describe("obterDesafioAtivoParaCliente", () => {
     );
   });
 
+  it("no ranking, cai pro image do Google quando o cliente não tem fotoChave", async () => {
+    prepararDesafioAtivo();
+    mockCalcularPontuacao.mockResolvedValue([{ clienteId: "cliente-2", pontos: 10 }]);
+    mockUserFindMany.mockResolvedValue([
+      {
+        id: "cliente-2",
+        name: "Marina",
+        image: "https://google.exemplo/foto.jpg",
+        perfil: null,
+      },
+    ]);
+
+    const resultado = await obterDesafioAtivoParaCliente();
+
+    expect(mockGerarUrlAssinadaPerfil).not.toHaveBeenCalled();
+    expect(resultado?.rankingSemanal[0]?.fotoUrl).toBe("https://google.exemplo/foto.jpg");
+  });
+
   it("no ranking, usa 'Membra da comunidade' e nunca o email quando a cliente não tem name", async () => {
-    mockAuth.mockResolvedValue({ user: { id: "cliente-1" } });
-    mockFindFirst.mockResolvedValue({
-      id: "d1",
-      categorias: [],
-      dataInicio: new Date("2026-08-01T00:00:00.000Z"),
-    });
-    mockFindMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        {
-          clienteId: "cliente-2",
-          item: { pontos: 10 },
-          cliente: { id: "cliente-2", name: null, image: null, perfil: null },
-        },
-      ])
-      .mockResolvedValueOnce([]);
-    mockJornadaFindUnique.mockResolvedValue(null);
+    prepararDesafioAtivo();
+    mockCalcularPontuacao.mockResolvedValue([{ clienteId: "cliente-2", pontos: 10 }]);
+    mockUserFindMany.mockResolvedValue([
+      { id: "cliente-2", name: null, image: null, perfil: null },
+    ]);
 
     const resultado = await obterDesafioAtivoParaCliente();
 
     expect(resultado?.rankingSemanal[0]?.nome).toBe("Membra da comunidade");
     expect(JSON.stringify(resultado)).not.toContain("@");
-  });
-
-  it("no ranking, cai pro image do Google quando o cliente não tem fotoChave", async () => {
-    mockAuth.mockResolvedValue({ user: { id: "cliente-1" } });
-    mockFindFirst.mockResolvedValue({
-      id: "d1",
-      categorias: [],
-      dataInicio: new Date("2026-08-01T00:00:00.000Z"),
-    });
-    mockFindMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        {
-          clienteId: "cliente-2",
-          item: { pontos: 10 },
-          cliente: {
-            id: "cliente-2",
-            name: "Marina",
-            email: "marina@x.com",
-            image: "https://google.exemplo/foto.jpg",
-            perfil: null,
-          },
-        },
-      ])
-      .mockResolvedValueOnce([]);
-    mockJornadaFindUnique.mockResolvedValue(null);
-
-    const resultado = await obterDesafioAtivoParaCliente();
-
-    expect(mockGerarUrlAssinadaPerfil).not.toHaveBeenCalled();
-    expect(resultado?.rankingSemanal[0]?.fotoUrl).toBe(
-      "https://google.exemplo/foto.jpg",
-    );
-  });
-
-  it("filtra MarcacaoItem por validado: true ao calcular o ranking", async () => {
-    mockAuth.mockResolvedValue({ user: { id: "cliente-1" } });
-    mockFindFirst.mockResolvedValue({
-      id: "d1",
-      categorias: [],
-      dataInicio: new Date("2026-08-01T00:00:00.000Z"),
-    });
-    mockFindMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([]);
-    mockJornadaFindUnique.mockResolvedValue(null);
-
-    await obterDesafioAtivoParaCliente();
-
-    expect(mockFindMany).toHaveBeenNthCalledWith(2, {
-      where: {
-        validado: true,
-        item: { categoria: { desafioId: "d1" } },
-        data: { gte: expect.any(Date), lte: expect.any(Date) },
-      },
-      orderBy: { id: "asc" },
-      include: { item: { select: { pontos: true } }, cliente: { select: expect.any(Object) } },
-    });
-    expect(mockFindMany).toHaveBeenNthCalledWith(3, {
-      where: { validado: true, item: { categoria: { desafioId: "d1" } } },
-      orderBy: { id: "asc" },
-      include: { item: { select: { pontos: true } }, cliente: { select: expect.any(Object) } },
-    });
   });
 
   it("itensMarcadosHoje traz o validado de cada marcação (pendente e aprovada)", async () => {
@@ -299,76 +245,6 @@ describe("obterDesafioAtivoParaCliente", () => {
     expect(resultado?.itensMarcadosHoje.get("i1")).toEqual({ validado: false });
     expect(resultado?.itensMarcadosHoje.get("i2")).toEqual({ validado: true });
   });
-
-  it("US4 (não regressão): soma na hora um item sem exigeFoto, e a mesma consulta já exclui itens pendentes por construção", async () => {
-    mockAuth.mockResolvedValue({ user: { id: "cliente-1" } });
-    mockFindFirst.mockResolvedValue({
-      id: "d1",
-      categorias: [],
-      dataInicio: new Date("2026-08-01T00:00:00.000Z"),
-    });
-    // O mock simula o que o Postgres real devolveria depois de aplicar
-    // `where: { validado: true }` — só a marcação do item sem exigeFoto
-    // (que nasce validado: true) aparece aqui; uma marcação pendente de
-    // outro item nunca chegaria a este array (asserção do filtro em cima).
-    mockFindMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([
-        {
-          clienteId: "cliente-1",
-          item: { pontos: 10 },
-          cliente: { id: "cliente-1", name: "Você", email: "voce@x.com" },
-        },
-      ])
-      .mockResolvedValueOnce([]);
-    mockJornadaFindUnique.mockResolvedValue(null);
-
-    const resultado = await obterDesafioAtivoParaCliente();
-
-    expect(mockFindMany).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({ where: expect.objectContaining({ validado: true }) }),
-    );
-    expect(resultado?.rankingSemanal).toEqual([
-      { clienteId: "cliente-1", nome: "Você", pontos: 10, fotoUrl: null },
-    ]);
-  });
-
-  it("soma os pontos de participações surpresa aprovadas no ranking geral, mas não no semanal", async () => {
-    mockAuth.mockResolvedValue({ user: { id: "cliente-1" } });
-    mockFindFirst.mockResolvedValue({
-      id: "d1",
-      categorias: [],
-      dataInicio: new Date("2026-08-01T00:00:00.000Z"),
-    });
-    mockFindMany
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([]);
-    mockParticipacaoFindMany.mockResolvedValue([
-      {
-        clienteId: "cliente-2",
-        desafioSurpresa: { pontos: 50 },
-        cliente: { id: "cliente-2", name: "Marina", email: "marina@x.com" },
-      },
-    ]);
-    mockJornadaFindUnique.mockResolvedValue(null);
-
-    const resultado = await obterDesafioAtivoParaCliente();
-
-    expect(mockParticipacaoFindMany).toHaveBeenCalledTimes(1);
-    expect(mockParticipacaoFindMany).toHaveBeenCalledWith({
-      where: { validado: true, desafioSurpresa: { desafioId: "d1" } },
-      include: {
-        desafioSurpresa: { select: { pontos: true } },
-        cliente: { select: expect.any(Object) },
-      },
-    });
-    expect(resultado?.rankingSemanal).toEqual([]);
-    expect(resultado?.rankingGeral).toEqual([
-      { clienteId: "cliente-2", nome: "Marina", pontos: 50, fotoUrl: null },
-    ]);
-  });
 });
 
 describe("obterFluxoEncerramento", () => {
@@ -376,8 +252,10 @@ describe("obterFluxoEncerramento", () => {
     mockAuth.mockReset();
     mockFindFirst.mockReset();
     mockFindMany.mockReset();
-    mockParticipacaoFindMany.mockReset();
-    mockParticipacaoFindMany.mockResolvedValue([]);
+    mockUserFindMany.mockReset();
+    mockUserFindMany.mockResolvedValue([]);
+    mockCalcularPontuacao.mockReset();
+    mockCalcularPontuacao.mockResolvedValue([]);
     mockJornadaFindUnique.mockReset();
     mockGerarUrlAssinada.mockReset();
     mockGerarUrlAssinadaPerfil.mockReset();
@@ -442,21 +320,18 @@ describe("obterFluxoEncerramento", () => {
     expect(resultado?.fotoDepoisUrl).toBe("https://url-depois.exemplo");
   });
 
-  it("soma os pontos de participações surpresa aprovadas no ranking geral final", async () => {
+  it("usa a fonte oficial (geral, sem período) no ranking final", async () => {
     mockAuth.mockResolvedValue({ user: { id: "cliente-1" } });
     mockFindFirst.mockResolvedValue({ id: "d1", titulo: "Glow Up" });
-    mockFindMany.mockResolvedValue([]);
-    mockParticipacaoFindMany.mockResolvedValue([
-      {
-        clienteId: "cliente-1",
-        desafioSurpresa: { pontos: 50 },
-        cliente: { id: "cliente-1", name: "Você", email: "voce@x.com" },
-      },
-    ]);
     mockJornadaFindUnique.mockResolvedValue(null);
+    mockCalcularPontuacao.mockResolvedValue([{ clienteId: "cliente-1", pontos: 50 }]);
+    mockUserFindMany.mockResolvedValue([
+      { id: "cliente-1", name: "Você", image: null, perfil: null },
+    ]);
 
     const resultado = await obterFluxoEncerramento();
 
+    expect(mockCalcularPontuacao).toHaveBeenCalledWith("d1", undefined);
     expect(resultado?.rankingGeral).toEqual([
       { clienteId: "cliente-1", nome: "Você", pontos: 50, fotoUrl: null },
     ]);
