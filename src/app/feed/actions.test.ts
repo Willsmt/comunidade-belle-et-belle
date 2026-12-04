@@ -275,6 +275,7 @@ describe("criarPost", () => {
     expect(mockUploadImagemPost).toHaveBeenCalledWith(
       expect.anything(),
       "cliente-1",
+      0,
     );
     expect(mockPostCreate).toHaveBeenCalledWith({
       data: {

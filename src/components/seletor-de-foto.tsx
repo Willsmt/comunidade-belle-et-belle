@@ -1,0 +1,106 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { RotateCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import type { Rotacao } from "@/lib/storage/comprimir-imagem";
+
+const PROXIMA_ROTACAO: Record<Rotacao, Rotacao> = { 0: 90, 90: 180, 180: 270, 270: 0 };
+
+const CLASSE_INPUT =
+  "text-sm text-muted-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-secondary-foreground";
+
+// Input de foto com prévia e "girar". A rotação vai num input hidden
+// (nomeRotacao) e é aplicada de verdade no servidor por comprimirImagem —
+// aqui ela só é refletida visualmente via CSS.
+export function SeletorDeFoto({
+  rotulo,
+  name,
+  nomeRotacao = "rotacao",
+  accept = "image/jpeg,image/png,image/webp",
+}: {
+  rotulo: string;
+  name: string;
+  nomeRotacao?: string;
+  accept?: string;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [rotacao, setRotacao] = useState<Rotacao>(0);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const arquivo = event.target.files?.[0];
+    setRotacao(0);
+    setPreviewUrl(arquivo ? URL.createObjectURL(arquivo) : null);
+  }
+
+  function remover() {
+    if (inputRef.current) inputRef.current.value = "";
+    setRotacao(0);
+    setPreviewUrl(null);
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <label
+        className={
+          previewUrl ? "sr-only" : "flex flex-col gap-1.5 text-sm font-medium text-foreground"
+        }
+      >
+        {rotulo}
+        <input
+          ref={inputRef}
+          type="file"
+          name={name}
+          accept={accept}
+          onChange={handleChange}
+          className={previewUrl ? "hidden" : CLASSE_INPUT}
+        />
+      </label>
+
+      {previewUrl && (
+        <div className="flex flex-col gap-2">
+          <div className="flex aspect-square w-full max-w-xs items-center justify-center overflow-hidden rounded-lg bg-muted">
+            {/* eslint-disable-next-line @next/next/no-img-element -- blob: local, next/image não se aplica */}
+            <img
+              src={previewUrl}
+              alt="Prévia da foto selecionada"
+              style={{ transform: `rotate(${rotacao}deg)` }}
+              className="size-full object-contain transition-transform"
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setRotacao((r) => PROXIMA_ROTACAO[r])}
+            >
+              <RotateCw aria-hidden className="size-4" />
+              Girar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => inputRef.current?.click()}
+            >
+              Trocar foto
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={remover}>
+              Remover foto
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <input type="hidden" name={nomeRotacao} value={rotacao} />
+    </div>
+  );
+}

@@ -1,7 +1,7 @@
 import { AppError } from "@/lib/actions/executar-action";
 import { randomUUID } from "node:crypto";
 import { uploadObjeto, gerarUrlAssinada, deletarObjeto } from "./objetos";
-import { comprimirImagem } from "./comprimir-imagem";
+import { comprimirImagem, type Rotacao } from "./comprimir-imagem";
 
 const TIPOS_PERMITIDOS = ["image/jpeg", "image/png", "image/webp"];
 const TAMANHO_MAXIMO_BYTES = 5 * 1024 * 1024;
@@ -20,11 +20,12 @@ export function validarArquivo(arquivo: File): void {
 export async function uploadImagemPost(
   arquivo: File,
   autorId: string,
+  rotacao: Rotacao = 0,
 ): Promise<string> {
   validarArquivo(arquivo);
 
   const bufferOriginal = Buffer.from(await arquivo.arrayBuffer());
-  const bufferComprimido = await comprimirImagem(bufferOriginal);
+  const bufferComprimido = await comprimirImagem(bufferOriginal, { rotacao });
 
   const chave = `posts/${autorId}/${randomUUID()}.webp`;
 

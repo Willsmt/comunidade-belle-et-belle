@@ -6,6 +6,7 @@ import { criarPost } from "../actions";
 import type { listarFotosEvolucaoDoUsuario } from "../queries";
 import { Button } from "@/components/ui/button";
 import { ImagemSensivel } from "@/components/imagem-sensivel";
+import { SeletorDeFoto } from "@/components/seletor-de-foto";
 
 export function FormularioNovoPost({
   fotosEvolucao,
@@ -52,15 +53,7 @@ export function FormularioNovoPost({
         />
       </label>
 
-      <label className="flex flex-col gap-1.5 text-sm font-medium text-foreground">
-        Imagem nova (opcional)
-        <input
-          type="file"
-          name="arquivo"
-          accept="image/jpeg,image/png,image/webp"
-          className="text-sm text-muted-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-secondary-foreground"
-        />
-      </label>
+      <SeletorDeFoto rotulo="Imagem nova (opcional)" name="arquivo" />
 
       {fotosEvolucao.length === 0 && (
         <p className="text-xs text-muted-foreground">

@@ -1,5 +1,6 @@
 "use server";
 
+import { lerRotacao } from "@/lib/storage/comprimir-imagem";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Papel } from "@/generated/prisma/client";
@@ -21,6 +22,8 @@ export async function criarPost(formData: FormData) {
     const arquivo = formData.get("arquivo");
     const fotoEvolucaoId = formData.get("fotoEvolucaoId");
     const destacarSolicitado = formData.get("destaque") === "on";
+    // Validada antes de qualquer upload: valor manipulado falha sem gastar CPU/R2.
+    const rotacao = lerRotacao(formData.get("rotacao"));
 
     const textoValido =
       typeof texto === "string" && texto.trim() !== "" ? texto.trim() : null;
@@ -31,7 +34,7 @@ export async function criarPost(formData: FormData) {
 
     if (arquivo instanceof File && arquivo.size > 0) {
       await garantirCotaPostsComImagem(session.user.id);
-      imagemChave = await uploadImagemPost(arquivo, session.user.id);
+      imagemChave = await uploadImagemPost(arquivo, session.user.id, rotacao);
       uploadProprio = true;
     } else if (typeof fotoEvolucaoId === "string" && fotoEvolucaoId !== "") {
       const foto = await prisma.fotoEvolucao.findUnique({
