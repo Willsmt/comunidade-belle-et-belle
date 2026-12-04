@@ -18,11 +18,13 @@ export function SeletorDeFoto({
   name,
   nomeRotacao = "rotacao",
   accept = "image/jpeg,image/png,image/webp",
+  required = false,
 }: {
   rotulo: string;
   name: string;
   nomeRotacao?: string;
   accept?: string;
+  required?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -33,6 +35,19 @@ export function SeletorDeFoto({
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [previewUrl]);
+
+  // form.reset() nativo limpa o input de arquivo, mas não o estado daqui:
+  // sem isso a prévia antiga continuaria na tela depois de um envio.
+  useEffect(() => {
+    const form = inputRef.current?.form;
+    if (!form) return;
+    function aoResetar() {
+      setRotacao(0);
+      setPreviewUrl(null);
+    }
+    form.addEventListener("reset", aoResetar);
+    return () => form.removeEventListener("reset", aoResetar);
+  }, []);
 
   function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
     const arquivo = event.target.files?.[0];
@@ -59,6 +74,7 @@ export function SeletorDeFoto({
           type="file"
           name={name}
           accept={accept}
+          required={required}
           onChange={handleChange}
           className={previewUrl ? "hidden" : CLASSE_INPUT}
         />

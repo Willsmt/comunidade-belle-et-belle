@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SeletorDeFoto } from "./seletor-de-foto";
 
@@ -57,6 +57,15 @@ describe("SeletorDeFoto", () => {
     expect(screen.queryByAltText("Prévia da foto selecionada")).toBeNull();
     expect(rotacao()).toBe("0");
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:previa");
+  });
+
+  it("limpa a prévia e zera a rotação quando o form é resetado", () => {
+    const { selecionar, rotacao, inputArquivo } = renderizar();
+    selecionar();
+    fireEvent.click(screen.getByRole("button", { name: /girar/i }));
+    act(() => inputArquivo.form!.reset());
+    expect(screen.queryByAltText("Prévia da foto selecionada")).toBeNull();
+    expect(rotacao()).toBe("0");
   });
 
   it("trocar de foto zera a rotação", () => {

@@ -114,6 +114,29 @@ describe("enviarFoto", () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
+  it("repassa a rotação escolhida no preview pro upload", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
+    mockUploadFoto.mockResolvedValue("fotos-evolucao/cliente-1/abc.webp");
+    mockCreate.mockResolvedValue({});
+    const formData = buildFormDataComArquivo(buildArquivo());
+    formData.set("rotacao", "180");
+
+    await enviarFoto(formData);
+
+    expect(mockUploadFoto).toHaveBeenCalledWith(expect.anything(), "cliente-1", 180);
+  });
+
+  it("rejeita rotação manipulada antes da cota, sem upload nem registro", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
+    const formData = buildFormDataComArquivo(buildArquivo());
+    formData.set("rotacao", "91");
+
+    await expect(enviarFoto(formData)).rejects.toThrow("Rotação de imagem inválida.");
+    expect(mockGarantirCotaFotosEvolucao).not.toHaveBeenCalled();
+    expect(mockUploadFoto).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
   it("faz upload e cria o registro com a chave retornada, usando clienteId da sessão", async () => {
     mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
     mockUploadFoto.mockResolvedValue("fotos-evolucao/cliente-1/abc.webp");
@@ -121,7 +144,7 @@ describe("enviarFoto", () => {
 
     await enviarFoto(buildFormDataComArquivo(buildArquivo()));
 
-    expect(mockUploadFoto).toHaveBeenCalledWith(expect.anything(), "cliente-1");
+    expect(mockUploadFoto).toHaveBeenCalledWith(expect.anything(), "cliente-1", 0);
     expect(mockCreate).toHaveBeenCalledWith({
       data: { clienteId: "cliente-1", chave: "fotos-evolucao/cliente-1/abc.webp" },
     });

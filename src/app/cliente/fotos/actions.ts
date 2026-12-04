@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { AppError, executarAction } from "@/lib/actions/executar-action";
 import { requererPapel } from "@/lib/auth/requerer-acesso-painel";
 import { uploadFoto } from "@/lib/storage/fotos";
+import { lerRotacao } from "@/lib/storage/comprimir-imagem";
 import { apagarObjetoEmMelhorEsforco } from "@/lib/storage/objetos";
 import { garantirCotaFotosEvolucao } from "@/lib/storage/cotas";
 
@@ -16,10 +17,11 @@ export async function enviarFoto(formData: FormData) {
     if (!(arquivo instanceof File) || arquivo.size === 0) {
       throw new AppError("Selecione uma imagem");
     }
+    const rotacao = lerRotacao(formData.get("rotacao"));
 
     await garantirCotaFotosEvolucao(session.user.id);
 
-    const chave = await uploadFoto(arquivo, session.user.id);
+    const chave = await uploadFoto(arquivo, session.user.id, rotacao);
 
     try {
       await prisma.fotoEvolucao.create({
