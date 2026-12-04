@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requererPapel } from "@/lib/auth/requerer-acesso-painel";
 import { uploadFotoParceria } from "@/lib/storage/parcerias";
+import { lerRotacao } from "@/lib/storage/comprimir-imagem";
 import { apagarObjetoEmMelhorEsforco } from "@/lib/storage/objetos";
 import { executarAction } from "@/lib/actions/executar-action";
 
@@ -22,7 +23,7 @@ export async function atualizarPerfilParceria(formData: FormData) {
     let novaChave: string | undefined;
 
     if (arquivo instanceof File && arquivo.size > 0) {
-      novaChave = await uploadFotoParceria(arquivo, session.user.id);
+      novaChave = await uploadFotoParceria(arquivo, session.user.id, lerRotacao(formData.get("rotacao")));
     }
 
     let perfilAtual;

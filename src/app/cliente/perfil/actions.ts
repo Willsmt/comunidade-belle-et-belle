@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { executarAction } from "@/lib/actions/executar-action";
 import { requererPapel } from "@/lib/auth/requerer-acesso-painel";
 import { uploadFotoPerfil } from "@/lib/storage/perfil";
+import { lerRotacao } from "@/lib/storage/comprimir-imagem";
 import { apagarObjetoEmMelhorEsforco } from "@/lib/storage/objetos";
 
 function parseBooleano(formData: FormData, campo: string): boolean {
@@ -31,7 +32,7 @@ export async function atualizarPerfil(formData: FormData) {
     let novaChave: string | undefined;
 
     if (arquivo instanceof File && arquivo.size > 0) {
-      novaChave = await uploadFotoPerfil(arquivo, session.user.id);
+      novaChave = await uploadFotoPerfil(arquivo, session.user.id, lerRotacao(formData.get("rotacao")));
     }
 
     let perfilAtual;

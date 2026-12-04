@@ -163,6 +163,7 @@ describe("atualizarPerfil", () => {
     expect(mockUploadFotoPerfil).toHaveBeenCalledWith(
       expect.any(File),
       "cliente-1",
+      0,
     );
     expect(mockApagarObjeto).not.toHaveBeenCalled();
     expect(mockUpsert).toHaveBeenCalledWith(
@@ -175,6 +176,28 @@ describe("atualizarPerfil", () => {
         }),
       }),
     );
+  });
+
+  it("repassa a rotação escolhida no preview pro upload da foto", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
+    mockFindUnique.mockResolvedValue(null);
+    mockUploadFotoPerfil.mockResolvedValue("perfis-cliente/cliente-1/nova.webp");
+    mockUpsert.mockResolvedValue({});
+
+    await atualizarPerfil(buildFormData({ foto: buildArquivo(), rotacao: "270" }));
+
+    expect(mockUploadFotoPerfil).toHaveBeenCalledWith(expect.any(File), "cliente-1", 270);
+  });
+
+  it("rejeita rotação manipulada sem enviar a foto nem salvar o perfil", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
+    mockFindUnique.mockResolvedValue(null);
+
+    await expect(
+      atualizarPerfil(buildFormData({ foto: buildArquivo(), rotacao: "1" })),
+    ).rejects.toThrow("Rotação de imagem inválida.");
+    expect(mockUploadFotoPerfil).not.toHaveBeenCalled();
+    expect(mockUpsert).not.toHaveBeenCalled();
   });
 
   it("com foto nova substituindo uma existente: deleta a chave antiga do storage", async () => {

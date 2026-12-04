@@ -129,6 +129,7 @@ describe("atualizarPerfilParceria", () => {
     expect(mockUploadFotoParceria).toHaveBeenCalledWith(
       expect.any(File),
       "parceria-1",
+      0,
     );
     expect(mockApagarObjeto).not.toHaveBeenCalled();
     expect(mockUpsert).toHaveBeenCalledWith(
@@ -141,6 +142,28 @@ describe("atualizarPerfilParceria", () => {
         }),
       }),
     );
+  });
+
+  it("repassa a rotação escolhida no preview pro upload da foto", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "parceria-1" } });
+    mockFindUnique.mockResolvedValue(null);
+    mockUploadFotoParceria.mockResolvedValue("perfis-parceria/parceria-1/nova.webp");
+    mockUpsert.mockResolvedValue({});
+
+    await atualizarPerfilParceria(buildFormData({ foto: buildArquivo(), rotacao: "270" }));
+
+    expect(mockUploadFotoParceria).toHaveBeenCalledWith(expect.any(File), "parceria-1", 270);
+  });
+
+  it("rejeita rotação manipulada sem enviar a foto nem salvar o perfil", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "parceria-1" } });
+    mockFindUnique.mockResolvedValue(null);
+
+    await expect(
+      atualizarPerfilParceria(buildFormData({ foto: buildArquivo(), rotacao: "1" })),
+    ).rejects.toThrow("Rotação de imagem inválida.");
+    expect(mockUploadFotoParceria).not.toHaveBeenCalled();
+    expect(mockUpsert).not.toHaveBeenCalled();
   });
 
   it("com foto nova substituindo uma existente: deleta a chave antiga do storage", async () => {

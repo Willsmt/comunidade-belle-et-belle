@@ -6,6 +6,7 @@ import { atualizarPerfil } from "./actions";
 import type { Perfil } from "@/generated/prisma/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SeletorDeFoto } from "@/components/seletor-de-foto";
 
 export function FormularioPerfil({
   perfil,
@@ -21,6 +22,7 @@ export function FormularioPerfil({
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState(false);
   const [nomeValor, setNomeValor] = useState(nome ?? "");
+  const [versaoFoto, setVersaoFoto] = useState(0);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -30,6 +32,7 @@ export function FormularioPerfil({
     startTransition(async () => {
       try {
         await atualizarPerfil(formData);
+        setVersaoFoto((versao) => versao + 1);
         router.refresh();
         setSucesso(true);
       } catch {
@@ -49,19 +52,7 @@ export function FormularioPerfil({
           className="size-24 rounded-full object-cover"
         />
       )}
-      <label
-        className="flex flex-col gap-1.5 text-sm font-medium text-foreground"
-        htmlFor="foto"
-      >
-        Foto de perfil
-        <input
-          type="file"
-          id="foto"
-          name="foto"
-          accept="image/jpeg,image/png,image/webp"
-          className="text-sm text-muted-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-secondary-foreground"
-        />
-      </label>
+      <SeletorDeFoto key={versaoFoto} rotulo="Foto de perfil" name="foto" />
       <label
         className="flex flex-col gap-1.5 text-sm font-medium text-foreground"
         htmlFor="nome"
