@@ -23,6 +23,12 @@ describe("textoDaNotificacao", () => {
     });
   });
 
+  it("comprovação aguardando aprovação serve para item com foto e surpresa com ou sem foto", () => {
+    expect(
+      textoDaNotificacao({ tipo: "FOTO_AGUARDANDO_APROVACAO", quantidade: 1, ator: ana }),
+    ).toEqual({ ator: "Ana", texto: "enviou uma participação no desafio para você aprovar" });
+  });
+
   it("quem causou e excluiu a conta aparece como Alguém", () => {
     expect(textoDaNotificacao({ tipo: "PLANO_RECEBIDO", quantidade: 1, ator: null }).ator).toBe(
       "Alguém",

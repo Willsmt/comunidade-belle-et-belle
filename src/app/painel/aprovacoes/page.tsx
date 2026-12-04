@@ -183,6 +183,11 @@ export default async function AprovacoesPage() {
                         <BadgeDesafioEncerrado />
                       </p>
                     )}
+                    {!participacao.fotoChave && (
+                      <p className="text-sm text-muted-foreground">
+                        Sem foto — participação declarada pela cliente
+                      </p>
+                    )}
                     {participacao.fotoUrl && (
                       <FotoComZoom
                         src={participacao.fotoUrl}

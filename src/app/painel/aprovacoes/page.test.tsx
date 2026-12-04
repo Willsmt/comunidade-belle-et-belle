@@ -314,4 +314,39 @@ describe("AprovacoesPage", () => {
     expect(screen.getByRole("button", { name: "Rejeitar" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Descartar" })).not.toBeInTheDocument();
   });
+
+  it.each([
+    [null, null, true],
+    ["comprovantes-surpresa/c2/a.webp", "https://r2/comprovante", false],
+  ])(
+    "participação de surpresa (fotoChave=%s): aviso de sem foto só quando não há foto, sempre com Aprovar e Rejeitar",
+    async (fotoChave, fotoUrl, mostraAviso) => {
+      vi.mocked(listarPendentes).mockResolvedValue([]);
+      vi.mocked(listarComprovacoesPendentes).mockResolvedValue({
+        itens: [],
+        participacoesSurpresa: [
+          {
+            id: "p1",
+            cliente: { id: "c2", name: "Bia", email: "bia@x.com" },
+            desafioSurpresa: { titulo: "Beber água", pontos: 15, desafio: { ativo: true } },
+            fotoChave,
+            fotoUrl,
+          },
+        ],
+      } as never);
+
+      render(await AprovacoesPage());
+
+      const aviso = screen.queryByText("Sem foto — participação declarada pela cliente");
+      if (mostraAviso) {
+        expect(aviso).toBeInTheDocument();
+        expect(screen.queryByAltText("Comprovação enviada pela cliente")).not.toBeInTheDocument();
+      } else {
+        expect(aviso).not.toBeInTheDocument();
+        expect(screen.getByAltText("Comprovação enviada pela cliente")).toBeInTheDocument();
+      }
+      expect(screen.getByRole("button", { name: /aprovar/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Rejeitar" })).toBeInTheDocument();
+    },
+  );
 });

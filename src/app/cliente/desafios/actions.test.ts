@@ -278,7 +278,7 @@ describe("participarDesafioSurpresa", () => {
     expect(mockParticipacaoCreate).not.toHaveBeenCalled();
   });
 
-  it("cria a participação sem foto quando não exige comprovação", async () => {
+  it("sem comprovação: cria a participação sem foto, pendente, e avisa a gestão", async () => {
     mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
     mockSurpresaFindUniqueOrThrow.mockResolvedValue({
       id: "s1",
@@ -294,6 +294,13 @@ describe("participarDesafioSurpresa", () => {
       data: { desafioSurpresaId: "s1", clienteId: "cliente-1", fotoChave: null },
     });
     expect(mockRevalidatePath).toHaveBeenCalledWith("/cliente/desafios");
+
+    await executarTarefasAgendadas();
+    expect(mockNotificarGestao).toHaveBeenCalledWith({
+      tipo: "FOTO_AGUARDANDO_APROVACAO",
+      link: "/painel/aprovacoes",
+      atorId: "cliente-1",
+    });
   });
 
   it("[rotação 90] faz upload da comprovação e cria a participação com a chave", async () => {

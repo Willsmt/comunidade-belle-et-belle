@@ -41,7 +41,7 @@ export function textoDaNotificacao({
     case "CONTA_AGUARDANDO_APROVACAO":
       return { ator: nome, texto: "concluiu o cadastro e aguarda aprovação" };
     case "FOTO_AGUARDANDO_APROVACAO":
-      return { ator: nome, texto: "enviou uma comprovação para aprovar" };
+      return { ator: nome, texto: "enviou uma participação no desafio para você aprovar" };
     case "PLANO_RECEBIDO":
       return { ator: nome, texto: "te enviou um plano novo" };
     case "DESAFIO_ENCERRADO":
