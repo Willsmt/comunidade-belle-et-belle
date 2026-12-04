@@ -22,6 +22,28 @@ const {
 vi.mock("@/lib/auth/requerer-acesso-painel", () => ({
   requererPapel: mockRequererPapel,
 }));
+const { tarefasAgendadas, mockNotificar } = vi.hoisted(() => ({
+  tarefasAgendadas: [] as Array<() => Promise<unknown>>,
+  mockNotificar: vi.fn(),
+}));
+
+vi.mock("@/lib/notificacoes/agendar", () => ({
+  agendarNotificacao: (tarefa: () => Promise<unknown>) => {
+    tarefasAgendadas.push(tarefa);
+  },
+}));
+vi.mock("@/lib/notificacoes/notificar", () => ({ notificar: mockNotificar }));
+
+// Simula o "depois da resposta": roda o que a action agendou.
+async function executarTarefasAgendadas() {
+  for (const tarefa of tarefasAgendadas.splice(0)) await tarefa();
+}
+
+beforeEach(() => {
+  tarefasAgendadas.length = 0;
+  mockNotificar.mockReset().mockResolvedValue(undefined);
+});
+
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     vinculoParceria: { findUnique: mockFindUniqueVinculo },
@@ -172,6 +194,43 @@ describe("enviarPlano", () => {
     expect(mockApagarObjeto).not.toHaveBeenCalled();
   });
 
+
+  it("[notificação] envia e cria o registro com parceriaId da sessão e título null quando vazio", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "parceria-1" } });
+    mockFindUniqueVinculo.mockResolvedValue({ ativo: true });
+    mockUploadPlano.mockResolvedValue("planos/c1/abc.pdf");
+    mockCreate.mockResolvedValue({});
+
+    await enviarPlano(
+      buildFormData({ clienteId: "c1", tipo: "DIETA" }, buildArquivo()),
+    );
+
+    expect(mockFindUniqueVinculo).toHaveBeenCalledWith({
+      where: {
+        clienteId_parceriaId: { clienteId: "c1", parceriaId: "parceria-1" },
+      },
+    });
+    expect(mockCreate).toHaveBeenCalledWith({
+      data: {
+        clienteId: "c1",
+        parceriaId: "parceria-1",
+        tipo: "DIETA",
+        titulo: null,
+        arquivoChave: "planos/c1/abc.pdf",
+      },
+    });
+    expect(mockRevalidatePath).toHaveBeenCalledWith("/parceria/planos");
+    expect(mockApagarObjeto).not.toHaveBeenCalled();
+
+    await executarTarefasAgendadas();
+    expect(mockNotificar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        destinatarioId: expect.any(String),
+        tipo: "PLANO_RECEBIDO",
+        link: "/cliente/planos",
+      }),
+    );
+  });
   it("se a escrita no banco falhar, apaga o PDF recém-enviado e relança o erro original", async () => {
     mockRequererPapel.mockResolvedValue({ user: { id: "parceria-1" } });
     mockFindUniqueVinculo.mockResolvedValue({ ativo: true });
@@ -196,6 +255,33 @@ describe("enviarPlano", () => {
     expect(mockRevalidatePath).not.toHaveBeenCalled();
   });
 
+
+  it("[notificação] se a escrita no banco falhar, apaga o PDF recém-enviado e relança o erro original", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "parceria-1" } });
+    mockFindUniqueVinculo.mockResolvedValue({ ativo: true });
+    mockUploadPlano.mockResolvedValue("planos/c1/abc.pdf");
+    mockCreate.mockRejectedValue(new Error("falha no banco"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(
+      enviarPlano(
+        buildFormData({ clienteId: "c1", tipo: "DIETA" }, buildArquivo()),
+      ),
+    ).rejects.toThrow("Não foi possível concluir a ação.");
+
+    expect(mockApagarObjeto).toHaveBeenCalledWith(
+      "planos/c1/abc.pdf",
+      expect.any(String),
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ message: "falha no banco" }),
+    );
+    expect(mockRevalidatePath).not.toHaveBeenCalled();
+
+    await executarTarefasAgendadas();
+    expect(mockNotificar).not.toHaveBeenCalled();
+  });
   it("salva o título quando preenchido", async () => {
     mockRequererPapel.mockResolvedValue({ user: { id: "parceria-1" } });
     mockFindUniqueVinculo.mockResolvedValue({ ativo: true });

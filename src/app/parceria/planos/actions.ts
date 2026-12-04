@@ -7,6 +7,8 @@ import { uploadPlano } from "@/lib/storage/planos";
 import { apagarObjetoEmMelhorEsforco } from "@/lib/storage/objetos";
 import { garantirCotaPlanos } from "@/lib/storage/cotas";
 import { AppError, executarAction } from "@/lib/actions/executar-action";
+import { agendarNotificacao } from "@/lib/notificacoes/agendar";
+import { notificar } from "@/lib/notificacoes/notificar";
 
 const TIPOS_VALIDOS = ["TREINO", "DIETA"] as const;
 
@@ -64,6 +66,17 @@ export async function enviarPlano(formData: FormData) {
       await apagarObjetoEmMelhorEsforco(arquivoChave, "enviarPlano: falha ao gravar no banco");
       throw erro;
     }
+
+    const clienteDoPlanoId = clienteId;
+    const parceriaId = session.user.id;
+    agendarNotificacao(() =>
+      notificar({
+        destinatarioId: clienteDoPlanoId,
+        tipo: "PLANO_RECEBIDO",
+        link: "/cliente/planos",
+        atorId: parceriaId,
+      }),
+    );
 
     revalidatePath("/parceria/planos");
   });
