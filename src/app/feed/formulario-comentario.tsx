@@ -10,8 +10,12 @@ export function FormularioComentario({ postId }: { postId: string }) {
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    executar(() => comentar(formData));
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    executar(async () => {
+      await comentar(formData);
+      form.reset();
+    });
   }
 
   return (
