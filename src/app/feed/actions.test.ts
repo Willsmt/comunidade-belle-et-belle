@@ -263,6 +263,28 @@ describe("criarPost", () => {
     expect(mockRedirect).toHaveBeenCalledWith("/feed");
   });
 
+  it("repassa a rotação escolhida no preview pro upload", async () => {
+    mockRequererSessao.mockResolvedValue(buildSessao("cliente-1"));
+    mockUploadImagemPost.mockResolvedValue("posts/cliente-1/abc.webp");
+    mockPostCreate.mockResolvedValue({});
+    const formData = buildFormDataCriar({ arquivo: buildArquivo() });
+    formData.set("rotacao", "90");
+
+    await expect(criarPost(formData)).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(mockUploadImagemPost).toHaveBeenCalledWith(expect.anything(), "cliente-1", 90);
+  });
+
+  it("rejeita rotação manipulada sem fazer upload nem criar post", async () => {
+    mockRequererSessao.mockResolvedValue(buildSessao("cliente-1"));
+    const formData = buildFormDataCriar({ arquivo: buildArquivo() });
+    formData.set("rotacao", "45");
+
+    await expect(criarPost(formData)).rejects.toThrow("Rotação de imagem inválida.");
+    expect(mockUploadImagemPost).not.toHaveBeenCalled();
+    expect(mockPostCreate).not.toHaveBeenCalled();
+  });
+
   it("cria post com upload de imagem nova e redireciona pro feed", async () => {
     mockRequererSessao.mockResolvedValue(buildSessao("cliente-1"));
     mockUploadImagemPost.mockResolvedValue("posts/cliente-1/abc.webp");
@@ -549,6 +571,50 @@ describe("editarPost", () => {
       },
     });
     expect(mockRevalidatePath).toHaveBeenCalledWith("/feed");
+  });
+
+  it("troca a imagem aplicando a rotação escolhida no preview", async () => {
+    mockRequererSessao.mockResolvedValue(buildSessao("cliente-1"));
+    mockPostFindUnique.mockResolvedValue({
+      id: "post-1",
+      autorId: "cliente-1",
+      texto: "original",
+      imagemChave: null,
+      fotoEvolucaoId: null,
+    });
+    mockUploadImagemPost.mockResolvedValue("posts/cliente-1/nova.webp");
+    mockPostUpdate.mockResolvedValue({});
+    const formData = buildFormDataEditar({
+      postId: "post-1",
+      texto: "original",
+      arquivo: buildArquivo(),
+    });
+    formData.set("rotacao", "270");
+
+    await editarPost(formData);
+
+    expect(mockUploadImagemPost).toHaveBeenCalledWith(expect.anything(), "cliente-1", 270);
+  });
+
+  it("rejeita rotação manipulada na edição sem fazer upload nem alterar o post", async () => {
+    mockRequererSessao.mockResolvedValue(buildSessao("cliente-1"));
+    mockPostFindUnique.mockResolvedValue({
+      id: "post-1",
+      autorId: "cliente-1",
+      texto: "original",
+      imagemChave: null,
+      fotoEvolucaoId: null,
+    });
+    const formData = buildFormDataEditar({
+      postId: "post-1",
+      texto: "original",
+      arquivo: buildArquivo(),
+    });
+    formData.set("rotacao", "abc");
+
+    await expect(editarPost(formData)).rejects.toThrow("Rotação de imagem inválida.");
+    expect(mockUploadImagemPost).not.toHaveBeenCalled();
+    expect(mockPostUpdate).not.toHaveBeenCalled();
   });
 
   it("troca a imagem, apagando a antiga do R2 quando era upload exclusivo", async () => {

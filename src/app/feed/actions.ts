@@ -168,6 +168,7 @@ export async function editarPost(formData: FormData) {
 
     const texto = formData.get("texto");
     const arquivo = formData.get("arquivo");
+    const rotacao = lerRotacao(formData.get("rotacao"));
 
     const textoValido =
       typeof texto === "string" && texto.trim() !== "" ? texto.trim() : null;
@@ -184,7 +185,7 @@ export async function editarPost(formData: FormData) {
     let novaChave: string | null = null;
 
     if (novoArquivo) {
-      novaChave = await uploadImagemPost(novoArquivo, session.user.id);
+      novaChave = await uploadImagemPost(novoArquivo, session.user.id, rotacao);
       imagemChave = novaChave;
       fotoEvolucaoId = null;
     }
