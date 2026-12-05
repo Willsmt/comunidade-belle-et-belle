@@ -11,6 +11,7 @@ import {
   obterDesempenhoNoDesafio,
   type DesempenhoNoDesafio,
 } from "./desempenho";
+import { LINHAS_MAXIMAS_REFLEXAO, truncarReflexao } from "./reflexao";
 
 export const runtime = "nodejs";
 
@@ -115,6 +116,30 @@ function CaixaFoto({ rotulo, pngUri }: { rotulo: string; pngUri: string | null }
   );
 }
 
+// Espaço fixo entre a última reflexão e o rodapé, em qualquer cenário.
+const ESPACO_MINIMO_ANTES_DO_RODAPE = 40;
+
+function Reflexao({ pergunta, resposta }: { pergunta: string; resposta: string | null }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column" }}>
+      <div style={{ fontSize: 16, color: "#D81E78", fontWeight: 700 }}>{pergunta}</div>
+      {/* O corte por palavra com "…" é feito em truncarReflexao. O lineClamp é
+          só a rede de segurança para texto de glifos largos: o do Satori corta
+          no meio da palavra. */}
+      <div
+        style={{
+          display: "block",
+          lineClamp: LINHAS_MAXIMAS_REFLEXAO,
+          fontSize: 18,
+          color: "#3a2233",
+        }}
+      >
+        {resposta ? truncarReflexao(resposta) : "—"}
+      </div>
+    </div>
+  );
+}
+
 function Numero({
   valor,
   rotulo,
@@ -172,7 +197,6 @@ function BlocoDesempenho({
       style={{
         display: "flex",
         flexDirection: "column",
-        marginTop: 36,
         padding: 24,
         borderRadius: 24,
         backgroundColor: "#fff",
@@ -288,7 +312,15 @@ export async function GET() {
           fontFamily: "sans-serif",
         }}
       >
-        <div style={{ display: "flex", justifyContent: "center", fontSize: 14, color: "#b0708a" }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            flexShrink: 0,
+            fontSize: 14,
+            color: "#b0708a",
+          }}
+        >
           Belle et Belle · by Patrícia Almeida
         </div>
 
@@ -297,6 +329,7 @@ export async function GET() {
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
+            flexShrink: 0,
             marginTop: 12,
           }}
         >
@@ -308,59 +341,43 @@ export async function GET() {
           </div>
         </div>
 
-        {temAlgumaFoto && (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "row",
-              justifyContent: "center",
-              gap: 32,
-              marginTop: 36,
-            }}
-          >
-            <CaixaFoto rotulo="Antes" pngUri={fotoAntesPngUri} />
-            <CaixaFoto rotulo="Depois" pngUri={fotoDepoisPngUri} />
-          </div>
-        )}
-
-        {desempenho && (
-          <BlocoDesempenho desempenho={desempenho} iconesEmblema={iconesEmblema} />
-        )}
-
+        {/* Conteúdo centralizado entre cabeçalho e rodapé: o respiro se divide em
+            cima e embaixo. overflow hidden é só rede de segurança; o limite de
+            cada reflexão já garante que tudo cabe. */}
         <div
           style={{
             display: "flex",
             flexDirection: "column",
-            marginTop: 36,
-            gap: 20,
+            justifyContent: "center",
+            flexGrow: 1,
             flexShrink: 1,
             minHeight: 0,
             overflow: "hidden",
+            gap: 36,
+            marginTop: 36,
           }}
         >
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            <div style={{ fontSize: 16, color: "#D81E78", fontWeight: 700 }}>
-              O que mais mudou em mim nesses 30 dias?
+          {temAlgumaFoto && (
+            <div style={{ display: "flex", flexDirection: "row", justifyContent: "center", gap: 32 }}>
+              <CaixaFoto rotulo="Antes" pngUri={fotoAntesPngUri} />
+              <CaixaFoto rotulo="Depois" pngUri={fotoDepoisPngUri} />
             </div>
-            <div style={{ fontSize: 18, color: "#3a2233" }}>
-              {jornada?.reflexaoMudou ?? "—"}
-            </div>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            <div style={{ fontSize: 16, color: "#D81E78", fontWeight: 700 }}>
-              Do que mais me orgulho?
-            </div>
-            <div style={{ fontSize: 18, color: "#3a2233" }}>
-              {jornada?.reflexaoOrgulho ?? "—"}
-            </div>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            <div style={{ fontSize: 16, color: "#D81E78", fontWeight: 700 }}>
-              O que vou continuar fazendo?
-            </div>
-            <div style={{ fontSize: 18, color: "#3a2233" }}>
-              {jornada?.reflexaoContinuar ?? "—"}
-            </div>
+          )}
+
+          {desempenho && (
+            <BlocoDesempenho desempenho={desempenho} iconesEmblema={iconesEmblema} />
+          )}
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 20, flexShrink: 0 }}>
+            <Reflexao
+              pergunta="O que mais mudou em mim nesses 30 dias?"
+              resposta={jornada?.reflexaoMudou ?? null}
+            />
+            <Reflexao pergunta="Do que mais me orgulho?" resposta={jornada?.reflexaoOrgulho ?? null} />
+            <Reflexao
+              pergunta="O que vou continuar fazendo?"
+              resposta={jornada?.reflexaoContinuar ?? null}
+            />
           </div>
         </div>
 
@@ -368,7 +385,8 @@ export async function GET() {
           style={{
             display: "flex",
             justifyContent: "center",
-            marginTop: "auto",
+            flexShrink: 0,
+            marginTop: ESPACO_MINIMO_ANTES_DO_RODAPE,
             fontSize: 18,
             color: "#D81E78",
             fontWeight: 700,

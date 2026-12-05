@@ -19,6 +19,7 @@ Alguns itens exigem **comprovação por foto** (ex.: "foto do prato saudável") 
 | `src/app/cliente/desafios/queries.ts` | `obterDesafioAtivoParaCliente`, `obterFluxoEncerramento`, `listarDesafiosAnteriores`, `contarDesafiosAnteriores`, `DESAFIOS_POR_PAGINA`; funções internas `calcularRanking` (ranking ao vivo, sobre `calcularPontuacao`) e `obterRankingFinal` (ranking congelado, com fallback) |
 | `src/app/cliente/desafios/botao-marcar-item.tsx`, `formulario-marcar-item-com-foto.tsx`, `formulario-participar-surpresa.tsx`, `formulario-reflexao.tsx`, `fotos-jornada.tsx`, `ranking-toggle.tsx`, `botao-continuar-encerramento.tsx` | Componentes client de cada interação (fotos de antes/depois em `fotos-jornada.tsx` e fotos de comprovação em `painel/aprovacoes` e `painel/desafios/[desafioId]` são exibidas com `ImagemSensivel` — ver [`docs/architecture.md`](../architecture.md#exibindo-imagens-sensíveis-imagemsensivel)). Os campos de foto têm prévia com botão "Girar" — ver [Prévia e rotação das fotos](#prévia-e-rotação-das-fotos) |
 | `src/app/cliente/desafios/poster/route.tsx` | Route handler que gera (via `next/og` + `sharp`) a imagem "cartão de comemoração" para download — ver [Pôster de comemoração](#pôster-de-comemoração) |
+| `src/app/cliente/desafios/poster/reflexao.ts` | `truncarReflexao`: corta cada resposta da reflexão por palavra, com "…", para caber no pôster |
 | `src/app/cliente/desafios/poster/desempenho.ts` | `obterDesempenhoNoDesafio` (dados do bloco "Seu desempenho" do pôster) e as funções puras `montarDesempenho`, `agruparEmblemas`, `mostrarFileiraDeFotos`, `totalDiasDoDesafio` |
 | `src/app/painel/desafios/page.tsx`, `actions.ts`, `queries.ts` | Gestora cria/encerra/reabre edições de desafio |
 | `src/app/painel/desafios/[desafioId]/page.tsx`, `actions.ts`, `queries.ts` | Gestão de categorias, itens, regras de bônus e desafios surpresa de **uma** edição |
@@ -241,7 +242,9 @@ Regras de exibição:
 | Nenhuma das duas fotos (ou nenhuma que carregou) | A fileira de fotos sai e o desempenho sobe |
 | Só uma foto | A outra caixa mostra "Sem foto" |
 
-As reflexões ficam num contêiner com `overflow: hidden` que encolhe: texto muito longo é cortado no fim da área em vez de empurrar a frase final para fora da imagem.
+Layout vertical: cabeçalho e título no topo, a frase final colada na base, e o conteúdo (fotos, desempenho, reflexões) centralizado no espaço entre os dois, de modo que a sobra se divide em cima e embaixo. Entre a última reflexão e a frase final há sempre pelo menos 40px (`ESPACO_MINIMO_ANTES_DO_RODAPE`).
+
+Cada resposta da reflexão passa por `truncarReflexao` (`src/app/cliente/desafios/poster/reflexao.ts`): espaços e quebras de linha viram um espaço só, e acima de 280 caracteres (`CARACTERES_MAXIMOS_REFLEXAO`, ~3 linhas de texto comum na largura do pôster) o texto é cortado na última palavra inteira e termina com "…". O `lineClamp: 4` no texto é só rede de segurança para glifos largos: o do Satori corta no meio da palavra, por isso o corte principal é feito no servidor. O formulário da reflexão não limita o tamanho, então o texto salvo continua inteiro e só o pôster encurta.
 
 ### Prévia e rotação das fotos
 
