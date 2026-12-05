@@ -12,6 +12,7 @@ import {
   type DesempenhoNoDesafio,
 } from "./desempenho";
 import { LINHAS_MAXIMAS_REFLEXAO, truncarReflexao } from "./reflexao";
+import { PERGUNTAS_REFLEXAO } from "@/lib/desafios/reflexao";
 
 export const runtime = "nodejs";
 
@@ -118,6 +119,7 @@ function CaixaFoto({ rotulo, pngUri }: { rotulo: string; pngUri: string | null }
 
 // Espaço fixo entre a última reflexão e o rodapé, em qualquer cenário.
 const ESPACO_MINIMO_ANTES_DO_RODAPE = 40;
+const ESPACO_SUBTITULO_CONTEUDO = 48;
 
 function Reflexao({ pergunta, resposta }: { pergunta: string; resposta: string | null }) {
   return (
@@ -312,38 +314,10 @@ export async function GET() {
           fontFamily: "sans-serif",
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "center",
-            flexShrink: 0,
-            fontSize: 14,
-            color: "#b0708a",
-          }}
-        >
-          Belle et Belle · by Patrícia Almeida
-        </div>
-
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            flexShrink: 0,
-            marginTop: 12,
-          }}
-        >
-          <div style={{ fontSize: 40, fontWeight: 700, color: "#D81E78" }}>
-            {desafio.titulo}
-          </div>
-          <div style={{ fontSize: 20, color: "#B01561", marginTop: 8 }}>
-            30 dias de disciplina e amor próprio 💗
-          </div>
-        </div>
-
-        {/* Conteúdo centralizado entre cabeçalho e rodapé: o respiro se divide em
-            cima e embaixo. overflow hidden é só rede de segurança; o limite de
-            cada reflexão já garante que tudo cabe. */}
+        {/* Cabeçalho + conteúdo centralizados juntos acima do rodapé: a sobra
+            se divide em cima e embaixo, sem separar o título das fotos.
+            overflow hidden é só rede de segurança; o limite de cada reflexão
+            já garante que tudo cabe. */}
         <div
           style={{
             display: "flex",
@@ -353,32 +327,71 @@ export async function GET() {
             flexShrink: 1,
             minHeight: 0,
             overflow: "hidden",
-            gap: 36,
-            marginTop: 36,
           }}
         >
-          {temAlgumaFoto && (
-            <div style={{ display: "flex", flexDirection: "row", justifyContent: "center", gap: 32 }}>
-              <CaixaFoto rotulo="Antes" pngUri={fotoAntesPngUri} />
-              <CaixaFoto rotulo="Depois" pngUri={fotoDepoisPngUri} />
-            </div>
-          )}
-
-          {desempenho && (
-            <BlocoDesempenho desempenho={desempenho} iconesEmblema={iconesEmblema} />
-          )}
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 20, flexShrink: 0 }}>
-            <Reflexao
-              pergunta="O que mais mudou em mim nesses 30 dias?"
-              resposta={jornada?.reflexaoMudou ?? null}
-            />
-            <Reflexao pergunta="Do que mais me orgulho?" resposta={jornada?.reflexaoOrgulho ?? null} />
-            <Reflexao
-              pergunta="O que vou continuar fazendo?"
-              resposta={jornada?.reflexaoContinuar ?? null}
-            />
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              flexShrink: 0,
+              fontSize: 14,
+              color: "#b0708a",
+            }}
+          >
+            Belle et Belle · by Patrícia Almeida
           </div>
+
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              flexShrink: 0,
+              marginTop: 12,
+            }}
+          >
+            <div style={{ fontSize: 40, fontWeight: 700, color: "#D81E78" }}>
+              {desafio.titulo}
+            </div>
+            <div style={{ fontSize: 20, color: "#B01561", marginTop: 8 }}>
+              30 dias de disciplina e amor próprio 💗
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              flexShrink: 1,
+              minHeight: 0,
+              gap: 36,
+              marginTop: ESPACO_SUBTITULO_CONTEUDO,
+            }}
+          >
+            {temAlgumaFoto && (
+              <div style={{ display: "flex", flexDirection: "row", justifyContent: "center", gap: 32 }}>
+                <CaixaFoto rotulo="Antes" pngUri={fotoAntesPngUri} />
+                <CaixaFoto rotulo="Depois" pngUri={fotoDepoisPngUri} />
+              </div>
+            )}
+
+            {desempenho && (
+              <BlocoDesempenho desempenho={desempenho} iconesEmblema={iconesEmblema} />
+            )}
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 20, flexShrink: 0 }}>
+              <Reflexao
+                pergunta={PERGUNTAS_REFLEXAO.reflexaoMudou}
+                resposta={jornada?.reflexaoMudou ?? null}
+              />
+              <Reflexao pergunta={PERGUNTAS_REFLEXAO.reflexaoOrgulho} resposta={jornada?.reflexaoOrgulho ?? null} />
+              <Reflexao
+                pergunta={PERGUNTAS_REFLEXAO.reflexaoContinuar}
+                resposta={jornada?.reflexaoContinuar ?? null}
+              />
+            </div>
+          </div>
+
         </div>
 
         <div
