@@ -1,7 +1,10 @@
-// Calibrado para a largura útil do pôster (904px a 18px): um texto comum ocupa
-// ~95 caracteres por linha, então 280 cabem em 3 linhas com folga para glifos
-// mais largos. LINHAS_MAXIMAS_REFLEXAO é o teto que o layout reserva.
-export const CARACTERES_MAXIMOS_REFLEXAO = 280;
+import { LIMITE_CARACTERES_REFLEXAO } from "@/lib/desafios/reflexao";
+
+// Mesmo limite do formulário. Na largura útil do pôster (904px a 18px) um texto
+// comum ocupa ~95 caracteres por linha, então 280 cabem em 3 linhas com folga
+// para glifos mais largos. LINHAS_MAXIMAS_REFLEXAO é o teto que o layout reserva.
+// O corte ainda é necessário para reflexões salvas antes do limite existir.
+export const CARACTERES_MAXIMOS_REFLEXAO = LIMITE_CARACTERES_REFLEXAO;
 export const LINHAS_MAXIMAS_REFLEXAO = 4;
 
 const PONTUACAO_FINAL = /[\s,;:.\-–—]+$/;

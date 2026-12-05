@@ -1060,4 +1060,51 @@ describe("salvarReflexao", () => {
     });
     expect(mockRevalidatePath).toHaveBeenCalledWith("/cliente/desafios");
   });
+
+  it("aceita resposta com exatamente 280 caracteres", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
+    mockDesafioFindFirst.mockResolvedValue({ id: "d1" });
+    mockJornadaUpsert.mockResolvedValue({});
+    const texto = "a".repeat(280);
+
+    await salvarReflexao(buildFormDataReflexao({ reflexaoMudou: texto }));
+
+    expect(mockJornadaUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({ update: expect.objectContaining({ reflexaoMudou: texto }) }),
+    );
+  });
+
+  it("rejeita resposta acima de 280 caracteres com AppError e não grava nada", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
+    mockDesafioFindFirst.mockResolvedValue({ id: "d1" });
+
+    await expect(
+      salvarReflexao(
+        buildFormDataReflexao({ reflexaoMudou: "ok", reflexaoOrgulho: "a".repeat(281) }),
+      ),
+    ).rejects.toThrow(
+      'A resposta "Do que mais me orgulho?" passou de 280 caracteres. Encurte para salvar.',
+    );
+    expect(mockJornadaUpsert).not.toHaveBeenCalled();
+    expect(mockRevalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("conta quebra de linha \\r\\n como 1 caractere, igual ao contador do formulário, e grava com \\n", async () => {
+    mockRequererPapel.mockResolvedValue({ user: { id: "cliente-1" } });
+    mockDesafioFindFirst.mockResolvedValue({ id: "d1" });
+    mockJornadaUpsert.mockResolvedValue({});
+    // 271 letras + 9 quebras = 280 no navegador; 289 se o \r contasse.
+    const noNavegador = Array.from({ length: 10 }, () => "a".repeat(27)).join("\n") + "b";
+    expect(noNavegador.length).toBe(280);
+
+    await salvarReflexao(
+      buildFormDataReflexao({ reflexaoContinuar: noNavegador.replaceAll("\n", "\r\n") }),
+    );
+
+    expect(mockJornadaUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({ reflexaoContinuar: noNavegador }),
+      }),
+    );
+  });
 });

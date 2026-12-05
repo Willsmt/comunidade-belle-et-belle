@@ -16,6 +16,12 @@ import {
   verificarConquistasRankingSemanal,
 } from "@/lib/desafios/conquistas";
 import { AppError, executarAction } from "@/lib/actions/executar-action";
+import {
+  LIMITE_CARACTERES_REFLEXAO,
+  PERGUNTAS_REFLEXAO,
+  normalizarQuebrasDeLinha,
+  type CampoReflexao,
+} from "@/lib/desafios/reflexao";
 
 export async function alternarMarcacao(itemId: string) {
   return executarAction(async () => {
@@ -247,6 +253,27 @@ export async function salvarReflexao(formData: FormData) {
     const session = await requererPapel(["CLIENTE"]);
     const clienteId = session.user.id;
 
+    // O maxLength do formulário não basta: o limite vale no servidor. Uma
+    // reflexão antiga acima do limite continua salva e exibida, mas só volta
+    // a ser gravada depois de encurtada.
+    const parseTexto = (campo: CampoReflexao) => {
+      const valor = formData.get(campo);
+      if (typeof valor !== "string") return null;
+      const texto = normalizarQuebrasDeLinha(valor);
+      if (texto.trim() === "") return null;
+      if (texto.length > LIMITE_CARACTERES_REFLEXAO) {
+        throw new AppError(
+          `A resposta "${PERGUNTAS_REFLEXAO[campo]}" passou de ${LIMITE_CARACTERES_REFLEXAO} caracteres. Encurte para salvar.`,
+        );
+      }
+      return texto;
+    };
+    const reflexoes = {
+      reflexaoMudou: parseTexto("reflexaoMudou"),
+      reflexaoOrgulho: parseTexto("reflexaoOrgulho"),
+      reflexaoContinuar: parseTexto("reflexaoContinuar"),
+    };
+
     const desafio = await prisma.desafio.findFirst({
       where: { ativo: false },
       orderBy: { criadoEm: "desc" },
@@ -255,25 +282,10 @@ export async function salvarReflexao(formData: FormData) {
       throw new AppError("Nenhum desafio encerrado encontrado");
     }
 
-    const parseTexto = (campo: string) => {
-      const valor = formData.get(campo);
-      return typeof valor === "string" && valor.trim() !== "" ? valor : null;
-    };
-
     await prisma.jornadaDesafio.upsert({
       where: { desafioId_clienteId: { desafioId: desafio.id, clienteId } },
-      create: {
-        desafioId: desafio.id,
-        clienteId,
-        reflexaoMudou: parseTexto("reflexaoMudou"),
-        reflexaoOrgulho: parseTexto("reflexaoOrgulho"),
-        reflexaoContinuar: parseTexto("reflexaoContinuar"),
-      },
-      update: {
-        reflexaoMudou: parseTexto("reflexaoMudou"),
-        reflexaoOrgulho: parseTexto("reflexaoOrgulho"),
-        reflexaoContinuar: parseTexto("reflexaoContinuar"),
-      },
+      create: { desafioId: desafio.id, clienteId, ...reflexoes },
+      update: reflexoes,
     });
 
     revalidatePath("/cliente/desafios");
