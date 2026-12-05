@@ -131,7 +131,7 @@ Todo campo de foto usa `SeletorDeFoto` (`src/components/seletor-de-foto.tsx`, pr
 
 ### Pontuação oficial dos desafios (`src/lib/desafios/pontuacao.ts`)
 
-`calcularPontuacao(desafioId, periodo?)` é a única fonte de pontos (marcações validadas; surpresas validadas só no geral) e `comPosicoes` dá a posição de competição (empate: 1, 1, 3). Ranking da cliente, emblemas de ranking, o `ResultadoDesafio` congelado no `encerrarDesafio` e o script `scripts/backfill-resultados-desafio.ts` usam as duas. Não recalcule pontos em outro lugar. Detalhes em `docs/features/desafios.md`.
+`calcularPontuacao(desafioId, periodo?)` é a única fonte de pontos (marcações validadas; surpresas validadas só no geral) e `comPosicoes` dá a posição de competição (empate: 1, 1, 3). Ranking da cliente, emblemas de ranking, o `ResultadoDesafio` congelado no `encerrarDesafio`, o script `scripts/backfill-resultados-desafio.ts` e o fallback do pôster de comemoração (`obterDesempenhoNoDesafio`, quando o desafio não tem `ResultadoDesafio`) usam as duas. Não recalcule pontos em outro lugar. Detalhes em `docs/features/desafios.md`.
 
 ### Padrão "um ativo por vez"
 

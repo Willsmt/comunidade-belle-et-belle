@@ -18,7 +18,8 @@ Alguns itens exigem **comprovação por foto** (ex.: "foto do prato saudável") 
 | `src/app/cliente/desafios/actions.ts` | `alternarMarcacao`, `marcarItemComFoto`, `participarDesafioSurpresa`, `enviarFotoAntes`/`enviarFotoDepois`, `marcarAvisoEncerramentoVisto`, `salvarReflexao` |
 | `src/app/cliente/desafios/queries.ts` | `obterDesafioAtivoParaCliente`, `obterFluxoEncerramento`, `listarDesafiosAnteriores`, `contarDesafiosAnteriores`, `DESAFIOS_POR_PAGINA`; funções internas `calcularRanking` (ranking ao vivo, sobre `calcularPontuacao`) e `obterRankingFinal` (ranking congelado, com fallback) |
 | `src/app/cliente/desafios/botao-marcar-item.tsx`, `formulario-marcar-item-com-foto.tsx`, `formulario-participar-surpresa.tsx`, `formulario-reflexao.tsx`, `fotos-jornada.tsx`, `ranking-toggle.tsx`, `botao-continuar-encerramento.tsx` | Componentes client de cada interação (fotos de antes/depois em `fotos-jornada.tsx` e fotos de comprovação em `painel/aprovacoes` e `painel/desafios/[desafioId]` são exibidas com `ImagemSensivel` — ver [`docs/architecture.md`](../architecture.md#exibindo-imagens-sensíveis-imagemsensivel)). Os campos de foto têm prévia com botão "Girar" — ver [Prévia e rotação das fotos](#prévia-e-rotação-das-fotos) |
-| `src/app/cliente/desafios/poster/route.tsx` | Route handler que gera (via `next/og` + `sharp`) a imagem "cartão de comemoração" para download |
+| `src/app/cliente/desafios/poster/route.tsx` | Route handler que gera (via `next/og` + `sharp`) a imagem "cartão de comemoração" para download — ver [Pôster de comemoração](#pôster-de-comemoração) |
+| `src/app/cliente/desafios/poster/desempenho.ts` | `obterDesempenhoNoDesafio` (dados do bloco "Seu desempenho" do pôster) e as funções puras `montarDesempenho`, `agruparEmblemas`, `mostrarFileiraDeFotos`, `totalDiasDoDesafio` |
 | `src/app/painel/desafios/page.tsx`, `actions.ts`, `queries.ts` | Gestora cria/encerra/reabre edições de desafio |
 | `src/app/painel/desafios/[desafioId]/page.tsx`, `actions.ts`, `queries.ts` | Gestão de categorias, itens, regras de bônus e desafios surpresa de **uma** edição |
 | `src/app/painel/desafios/[desafioId]/resultado/page.tsx`, `queries.ts` | Relatório do resultado final de uma edição (`obterResultadoDesafio`), aberto pelo link "Ver resultado" de cada desafio encerrado em `/painel/desafios` |
@@ -57,7 +58,7 @@ Ver [`../database.md`](../database.md#desafios--ver-docsfeaturesdesafiosmd) para
 | `marcarAvisoEncerramentoVisto` | Marca que a cliente já viu o card de "o desafio terminou" | `requererPapel(["CLIENTE"])` | `JornadaDesafio` |
 | `GET /cliente/desafios/anteriores?pagina=N` | Histórico paginado de desafios anteriores (ver [Histórico de desafios anteriores](#histórico-de-desafios-anteriores)) | `podeAcessarDesafiosCliente` no `page.tsx` (`redirect("/")` se negado) + `auth()` nas queries | `Desafio`, `ResultadoDesafio`, `User`, `Perfil` |
 | `GET /painel/desafios/[desafioId]/resultado` | Relatório do resultado final (ver [Relatório de resultado no painel](#relatório-de-resultado-no-painel)) | `requererAcessoPainelOuRedirecionar()` no `page.tsx` | `Desafio`, `ResultadoDesafio`, `Conquista`, `MarcacaoItem`, `ParticipacaoSurpresa` |
-| `GET /cliente/desafios/poster` | Gera um PNG (via `next/og`) com fotos antes/depois, emblemas conquistados e reflexão do **último desafio encerrado** da cliente logada | Sessão via `auth()` (401 se ausente) | leitura de `Desafio`, `JornadaDesafio`, `Conquista` |
+| `GET /cliente/desafios/poster` | Gera um PNG (via `next/og`) com fotos antes/depois, o bloco "Seu desempenho" (posição no pódio, pontos, dias ativos, itens feitos, emblemas) e a reflexão do **último desafio encerrado** da cliente logada — ver [Pôster de comemoração](#pôster-de-comemoração) | Sessão via `auth()` (401 se ausente) | leitura de `Desafio`, `JornadaDesafio`, `ResultadoDesafio`, `MarcacaoItem`, `Conquista` (e `ParticipacaoSurpresa` no fallback de `calcularPontuacao`) |
 
 **Leituras do painel.** `/painel/desafios`, `/painel/desafios/[desafioId]`, `/painel/desafios/emblemas` e `/painel/aprovacoes` chamam `requererAcessoPainelOuRedirecionar()` no início do `page.tsx` e de cada função de leitura (`listarDesafios`, `obterDesafioComCategorias`, `listarEmblemas`, `listarPendentes`, `listarComprovacoesPendentes`): conta não `ATIVO` ou sem papel `GESTORA`/`ADMIN` é redirecionada para `/` antes de qualquer consulta. Ver [`docs/architecture.md`](../architecture.md#gates-de-acesso).
 
@@ -125,6 +126,7 @@ Quem usa:
 | Emblema de ranking geral (campeã) | `verificarConquistaRankingGeral` | `calcularPontuacao(desafioId)` — inclui os desafios surpresa validados |
 | Resultado congelado | `encerrarDesafio` | `comPosicoes(await calcularPontuacao(id))` |
 | Backfill | `scripts/backfill-resultados-desafio.ts` | Mesmo cálculo de `encerrarDesafio` |
+| Pontos e posição no pôster | `obterDesempenhoNoDesafio` (`src/app/cliente/desafios/poster/desempenho.ts`) | Lê o `ResultadoDesafio` congelado da cliente; se o desafio não tem nenhuma linha congelada, `comPosicoes(await calcularPontuacao(id))` |
 
 - **Ranking semanal**: janela da semana atual calculada a partir de `Desafio.dataInicio`, em semanas de 7 dias corridos desde o início (não desde domingo).
 - **Ranking geral**: soma tudo, sem filtro de data, incluindo desafios surpresa.
@@ -142,7 +144,7 @@ Quem usa:
 | `reabrirDesafio` | Na mesma `$transaction` que volta `ativo: true`, apaga as linhas do desafio (e zera `JornadaDesafio.avisoEncerramentoVisto`). O próximo encerramento congela de novo |
 | Desafio sem ninguém pontuando | `createMany` com lista vazia: o desafio fica sem linhas e **não** aparece no histórico de anteriores |
 
-Quem lê: `obterRankingFinal` (fluxo de encerramento da cliente, com fallback para o cálculo ao vivo), `listarDesafiosAnteriores`/`contarDesafiosAnteriores` (histórico, sem fallback: só desafios com linhas congeladas) e `obterResultadoDesafio` (relatório do painel).
+Quem lê: `obterRankingFinal` (fluxo de encerramento da cliente, com fallback para o cálculo ao vivo), `obterDesempenhoNoDesafio` (pôster, com o mesmo fallback), `listarDesafiosAnteriores`/`contarDesafiosAnteriores` (histórico, sem fallback: só desafios com linhas congeladas) e `obterResultadoDesafio` (relatório do painel).
 
 ```mermaid
 sequenceDiagram
@@ -211,6 +213,35 @@ O script importa `@/lib/prisma` e `@/lib/desafios/pontuacao`, então precisa de 
 | Emblemas concedidos | Todas as `Conquista` do desafio, com nome do emblema e tipo ("Ranking semanal", "Campeã geral", "Bônus") mais um detalhe: no bônus, um resumo da `RegraBonus` cujo id está em `referencia` ("3 itens no dia", "Combo (A + B)", `Categoria "Pele"`), ou nada se a regra foi removida; no ranking semanal, "Semana N" (a `referencia` `semana-<n>` conta a partir de 0), ou nada se ela fugir desse formato |
 
 Como é tela do painel, o nome exibido é `name ?? email` (ver [`docs/architecture.md`](../architecture.md#nome-exibido-para-outra-usuária-nomeparaexibicao)).
+
+### Pôster de comemoração
+
+**Em linguagem simples:** depois que o desafio acaba, a cliente baixa uma imagem pronta para postar: título do desafio, fotos de antes e depois, um quadro "Seu desempenho" com os números dela e as respostas da reflexão. Os números são os mesmos do placar congelado, então batem com o histórico.
+
+`GET /cliente/desafios/poster` (`route.tsx`) desenha um PNG de 1000×1400 com `ImageResponse` (Satori: só flexbox, sem hooks). Ordem de cima para baixo: cabeçalho e título, fileira de fotos, "Seu desempenho", reflexões, frase final. O desafio é o último encerrado (`ativo: false`, `criadoEm` mais recente) e a cliente é a da sessão.
+
+Dados do bloco "Seu desempenho" (`obterDesempenhoNoDesafio(desafio, clienteId)`, sem campo novo no banco):
+
+| Número | De onde vem |
+| --- | --- |
+| Pontos e posição | Linha da cliente no `ResultadoDesafio`; "de N" é o total de linhas do resultado do desafio. Sem nenhuma linha congelada no desafio, `calcularPontuacao` + `comPosicoes` (N = quem pontuou) |
+| Dias ativos ("X de Y") | Dias distintos com `MarcacaoItem` validada da cliente em itens do desafio, contando só datas entre `dataInicio` e `dataFim`; Y = dias de `dataInicio` a `dataFim`, inclusive |
+| Itens feitos | Total de `MarcacaoItem` validadas da cliente no desafio (pendentes não contam) |
+| Emblemas | `Conquista` da cliente no desafio, por ordem de concessão. O mesmo emblema concedido mais de uma vez vira uma pílula com "×N" |
+
+Regras de exibição:
+
+| Situação | O que o pôster mostra |
+| --- | --- |
+| Posição 1 a 3 com pontos | Cartão destacado "Nº / lugar de N" antes de pontos, dias e itens |
+| Posição 4 ou mais (ou sem linha no resultado) | Só pontos, dias e itens |
+| Sem pontos, sem item validado e sem emblema | O bloco não aparece (um quadro de zeros não combina com o pôster de comemoração) |
+| Mais de 4 emblemas distintos | 4 pílulas e uma pílula "+N" |
+| Nome de emblema com mais de 24 caracteres | Cortado com "…" (o nome pode ter até 60) |
+| Nenhuma das duas fotos (ou nenhuma que carregou) | A fileira de fotos sai e o desempenho sobe |
+| Só uma foto | A outra caixa mostra "Sem foto" |
+
+As reflexões ficam num contêiner com `overflow: hidden` que encolhe: texto muito longo é cortado no fim da área em vez de empurrar a frase final para fora da imagem.
 
 ### Prévia e rotação das fotos
 

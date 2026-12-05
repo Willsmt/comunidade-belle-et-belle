@@ -14,6 +14,12 @@ vi.mock("@/lib/prisma", () => ({
     desafio: { findFirst: mockDesafioFindFirst },
     jornadaDesafio: { findUnique: mockJornadaFindUnique },
     conquista: { findMany: mockConquistaFindMany },
+    resultadoDesafio: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      count: vi.fn().mockResolvedValue(0),
+    },
+    marcacaoItem: { findMany: vi.fn().mockResolvedValue([]) },
+    participacaoSurpresa: { findMany: vi.fn().mockResolvedValue([]) },
   },
 }));
 const { mockGerarUrlAssinada } = vi.hoisted(() => ({ mockGerarUrlAssinada: vi.fn() }));

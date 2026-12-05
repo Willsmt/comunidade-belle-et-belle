@@ -6,6 +6,11 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { gerarUrlAssinada } from "@/lib/storage/jornada-desafio";
 import { ehNomeIconeEmblemaValido } from "@/lib/emblemas/icones";
+import {
+  mostrarFileiraDeFotos,
+  obterDesempenhoNoDesafio,
+  type DesempenhoNoDesafio,
+} from "./desempenho";
 
 export const runtime = "nodejs";
 
@@ -76,6 +81,156 @@ async function carregarIconeEmblemaComoPngDataUri(
   }
 }
 
+// Componentes sem hooks: o Satori só aceita JSX "puro" (ver comentário acima).
+function CaixaFoto({ rotulo, pngUri }: { rotulo: string; pngUri: string | null }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+      <div style={{ fontSize: 18, color: "#B01561", marginBottom: 8 }}>{rotulo}</div>
+      {pngUri ? (
+        <img
+          src={pngUri}
+          alt={`Foto de ${rotulo.toLowerCase()}`}
+          width={220}
+          height={220}
+          style={{ objectFit: "cover", borderRadius: 16, border: "4px solid #fff" }}
+        />
+      ) : (
+        <div
+          style={{
+            width: 220,
+            height: 220,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: "#fce4ec",
+            borderRadius: 16,
+            color: "#c2185b",
+            fontSize: 16,
+          }}
+        >
+          Sem foto
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Numero({
+  valor,
+  rotulo,
+  destaque = false,
+}: {
+  valor: string;
+  rotulo: string;
+  destaque?: boolean;
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        flex: 1,
+        padding: "14px 8px",
+        borderRadius: 18,
+        backgroundColor: destaque ? "#D81E78" : "#fce4ec",
+      }}
+    >
+      <div style={{ fontSize: 34, fontWeight: 700, color: destaque ? "#fff" : "#D81E78" }}>
+        {valor}
+      </div>
+      <div style={{ fontSize: 15, marginTop: 2, color: destaque ? "#fff" : "#B01561" }}>
+        {rotulo}
+      </div>
+    </div>
+  );
+}
+
+const estiloPilula = {
+  display: "flex",
+  flexDirection: "row",
+  alignItems: "center",
+  gap: 8,
+  backgroundColor: "#fff",
+  padding: "8px 16px",
+  borderRadius: 999,
+  border: "2px solid #f8bbd0",
+} as const;
+
+function BlocoDesempenho({
+  desempenho,
+  iconesEmblema,
+}: {
+  desempenho: DesempenhoNoDesafio;
+  iconesEmblema: (string | null)[];
+}) {
+  const { posicao, pontos, diasAtivos, totalDias, itensFeitos, emblemas, emblemasRestantes } =
+    desempenho;
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        marginTop: 36,
+        padding: 24,
+        borderRadius: 24,
+        backgroundColor: "#fff",
+        border: "2px solid #f8bbd0",
+        flexShrink: 0,
+      }}
+    >
+      <div style={{ fontSize: 18, color: "#D81E78", fontWeight: 700 }}>Seu desempenho</div>
+      <div style={{ display: "flex", flexDirection: "row", gap: 14, marginTop: 14 }}>
+        {posicao && (
+          <Numero valor={`${posicao.lugar}º`} rotulo={`lugar de ${posicao.de}`} destaque />
+        )}
+        <Numero valor={String(pontos)} rotulo={pontos === 1 ? "ponto" : "pontos"} />
+        <Numero valor={`${diasAtivos} de ${totalDias}`} rotulo="dias ativos" />
+        <Numero valor={String(itensFeitos)} rotulo={itensFeitos === 1 ? "item feito" : "itens feitos"} />
+      </div>
+      {emblemas.length > 0 && (
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "row",
+            flexWrap: "wrap",
+            gap: 10,
+            marginTop: 16,
+          }}
+        >
+          {emblemas.map((emblema, indice) => {
+            const iconeUri = iconesEmblema[indice];
+            return (
+              <div key={`${emblema.nome}-${indice}`} style={estiloPilula}>
+                {iconeUri && (
+                  <img
+                    src={iconeUri}
+                    alt=""
+                    width={18}
+                    height={18}
+                    style={{ objectFit: "contain" }}
+                  />
+                )}
+                <span style={{ fontSize: 15, color: "#B01561", fontWeight: 700 }}>
+                  {emblema.vezes > 1 ? `${emblema.nome} ×${emblema.vezes}` : emblema.nome}
+                </span>
+              </div>
+            );
+          })}
+          {emblemasRestantes > 0 && (
+            <div style={estiloPilula}>
+              <span style={{ fontSize: 15, color: "#B01561", fontWeight: 700 }}>
+                +{emblemasRestantes}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export async function GET() {
   const session = await auth();
   if (!session?.user?.id) {
@@ -93,14 +248,11 @@ export async function GET() {
     return new Response("Nenhum desafio encerrado encontrado", { status: 404 });
   }
 
-  const [jornada, conquistas] = await Promise.all([
+  const [jornada, desempenho] = await Promise.all([
     prisma.jornadaDesafio.findUnique({
       where: { desafioId_clienteId: { desafioId: desafio.id, clienteId } },
     }),
-    prisma.conquista.findMany({
-      where: { clienteId, desafioId: desafio.id },
-      include: { emblema: true },
-    }),
+    obterDesempenhoNoDesafio(desafio, clienteId),
   ]);
 
   const fotoAntesUrl = jornada?.fotoAntesChave
@@ -110,15 +262,18 @@ export async function GET() {
     ? await gerarUrlAssinada(jornada.fotoDepoisChave)
     : null;
 
-  const [fotoAntesPngUri, fotoDepoisPngUri, iconesEmblemaPorConquista] = await Promise.all([
+  const [fotoAntesPngUri, fotoDepoisPngUri, iconesEmblema] = await Promise.all([
     carregarFotoComoPngDataUri(fotoAntesUrl),
     carregarFotoComoPngDataUri(fotoDepoisUrl),
     Promise.all(
-      conquistas.map((conquista) =>
-        carregarIconeEmblemaComoPngDataUri(conquista.emblema.icone, "#B01561"),
+      (desempenho?.emblemas ?? []).map((emblema) =>
+        carregarIconeEmblemaComoPngDataUri(emblema.icone, "#B01561"),
       ),
     ),
   ]);
+
+  // Decide pelo que carregou: foto que falhou ao converter conta como ausente.
+  const temAlgumaFoto = mostrarFileiraDeFotos(fotoAntesPngUri, fotoDepoisPngUri);
 
   return new ImageResponse(
     (
@@ -153,119 +308,36 @@ export async function GET() {
           </div>
         </div>
 
-        {conquistas.length > 0 && (
+        {temAlgumaFoto && (
           <div
             style={{
               display: "flex",
               flexDirection: "row",
               justifyContent: "center",
-              flexWrap: "wrap",
-              gap: 12,
-              marginTop: 24,
+              gap: 32,
+              marginTop: 36,
             }}
           >
-            {conquistas.map((conquista, indice) => {
-              const iconeUri = iconesEmblemaPorConquista[indice];
-              return (
-                <div
-                  key={conquista.id}
-                  style={{
-                    display: "flex",
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                    backgroundColor: "#fff",
-                    padding: "10px 18px",
-                    borderRadius: 999,
-                    border: "2px solid #f8bbd0",
-                  }}
-                >
-                  {iconeUri && (
-                    <img
-                      src={iconeUri}
-                      alt=""
-                      width={20}
-                      height={20}
-                      style={{ objectFit: "contain" }}
-                    />
-                  )}
-                  <span style={{ fontSize: 16, color: "#B01561", fontWeight: 700 }}>
-                    {conquista.emblema.nome}
-                  </span>
-                </div>
-              );
-            })}
+            <CaixaFoto rotulo="Antes" pngUri={fotoAntesPngUri} />
+            <CaixaFoto rotulo="Depois" pngUri={fotoDepoisPngUri} />
           </div>
+        )}
+
+        {desempenho && (
+          <BlocoDesempenho desempenho={desempenho} iconesEmblema={iconesEmblema} />
         )}
 
         <div
           style={{
             display: "flex",
-            flexDirection: "row",
-            justifyContent: "center",
-            gap: 32,
-            marginTop: 40,
+            flexDirection: "column",
+            marginTop: 36,
+            gap: 20,
+            flexShrink: 1,
+            minHeight: 0,
+            overflow: "hidden",
           }}
         >
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-            <div style={{ fontSize: 18, color: "#B01561", marginBottom: 8 }}>Antes</div>
-            {fotoAntesPngUri ? (
-              <img
-                src={fotoAntesPngUri}
-                alt="Foto de antes"
-                width={220}
-                height={220}
-                style={{ objectFit: "cover", borderRadius: 16, border: "4px solid #fff" }}
-              />
-            ) : (
-              <div
-                style={{
-                  width: 220,
-                  height: 220,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: "#fce4ec",
-                  borderRadius: 16,
-                  color: "#c2185b",
-                  fontSize: 16,
-                }}
-              >
-                Sem foto
-              </div>
-            )}
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-            <div style={{ fontSize: 18, color: "#B01561", marginBottom: 8 }}>Depois</div>
-            {fotoDepoisPngUri ? (
-              <img
-                src={fotoDepoisPngUri}
-                alt="Foto de depois"
-                width={220}
-                height={220}
-                style={{ objectFit: "cover", borderRadius: 16, border: "4px solid #fff" }}
-              />
-            ) : (
-              <div
-                style={{
-                  width: 220,
-                  height: 220,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: "#fce4ec",
-                  borderRadius: 16,
-                  color: "#c2185b",
-                  fontSize: 16,
-                }}
-              >
-                Sem foto
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", marginTop: 40, gap: 20 }}>
           <div style={{ display: "flex", flexDirection: "column" }}>
             <div style={{ fontSize: 16, color: "#D81E78", fontWeight: 700 }}>
               O que mais mudou em mim nesses 30 dias?
